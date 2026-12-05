@@ -27,7 +27,8 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
             string Normalize(object? value) => Guid.TryParse(value?.ToString(), out var parsed) && parsed != Guid.Empty ? parsed.ToString("D") : "unknown";
             itemId = Normalize(route.TryGetValue("itemId", out var item) ? item : null);
             if (itemId == "unknown" && context.ActionArguments.TryGetValue("itemId", out var arg)) itemId = Normalize(arg);
-            sourceId = Normalize(context.HttpContext.Request.Query["MediaSourceId"].ToString());
+            sourceId = Normalize(context.ActionArguments.TryGetValue("mediaSourceId", out var boundSource) ? boundSource : null);
+            if (sourceId == "unknown") sourceId = Normalize(context.HttpContext.Request.Query["MediaSourceId"].ToString());
             foreach (var argValue in context.ActionArguments.Values)
             {
                 if (argValue is null) continue;
@@ -57,11 +58,19 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
             {
                 var record = RecordEngine.Load(targetItem);
                 recordIntervals = RecordEngine.Intervals(record,config.PaddingBeforeMs,config.PaddingAfterMs);
-                if (hls && (!Guid.TryParse(sourceId,out var source) || source != record.MediaSourceId ||
-                    !context.ActionArguments.TryGetValue("audioStreamIndex",out var index) || !int.TryParse(index?.ToString(),out var track) || track != record.AudioStreamIndex))
-                    throw new FormatException("Explicit matching media source and audio track required.");
+                if (hls)
+                {
+                    context.ActionArguments.TryGetValue("audioStreamIndex", out var index);
+                    var trackKnown = int.TryParse(index?.ToString(), out var track);
+                    if (!trackKnown) trackKnown = int.TryParse(context.HttpContext.Request.Query["AudioStreamIndex"].ToString(), out track);
+                    if (!Guid.TryParse(sourceId,out var source) || source != record.MediaSourceId || !trackKnown || track != record.AudioStreamIndex)
+                    {
+                        logger.LogWarning("CleanFin record mismatch: expectedSource={ExpectedSource} actualSource={ActualSource} expectedTrack={ExpectedTrack} actualTrack={ActualTrack} action={Action}", record.MediaSourceId, sourceId, record.AudioStreamIndex, trackKnown ? track.ToString() : "missing", action);
+                        throw new FormatException("Media source or audio track does not match local record.");
+                    }
+                }
             }
-            catch (Exception ex) { logger.LogWarning("CleanFin local record rejected: {Reason}",ex.GetType().Name); context.Result = new StatusCodeResult(409); return; }
+            catch (Exception ex) { logger.LogWarning("CleanFin local record rejected: {Reason}",ex is FormatException ? ex.Message : ex.GetType().Name); context.Result = new StatusCodeResult(409); return; }
         }
         var hasEvents = recordIntervals is null || recordIntervals.Length > 0;
         if (config?.AudioProbeEnabled == true && userMatch && itemMatch && hasEvents && (negotiation || hls))
