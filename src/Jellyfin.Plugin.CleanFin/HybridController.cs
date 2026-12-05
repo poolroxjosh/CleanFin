@@ -6,14 +6,16 @@ using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Whisper.net;
+using System.Runtime.Loader;
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.CleanFin;
 
 [ApiController]
 [Authorize(Policy = "RequiresElevation")]
 [Route("CleanFin/Hybrid")]
-public sealed class HybridController(ILibraryManager library, IMediaEncoder encoder) : ControllerBase
+public sealed class HybridController(ILibraryManager library, IMediaEncoder encoder, ILogger<HybridController> logger) : ControllerBase
 {
     private static readonly SemaphoreSlim Gate = new(1);
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
@@ -60,25 +62,50 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
         if(!await Gate.WaitAsync(0,ct))return Conflict("Model or analysis in use.");
         try{System.IO.File.Delete(ModelPath(model));return Ok();}finally{Gate.Release();}
     }
-    private static void PrepareRuntime()
+    private static string PrepareRuntime()
     {
         var pluginDir=Path.GetDirectoryName(typeof(HybridController).Assembly.Location)!;
-        var root=Path.Combine(Plugin.Instance!.RecordDirectory,"runtime-1.9.1-package2");
+        var root=Path.Combine(Plugin.Instance!.RecordDirectory,"runtime-1.9.1-package3");
         if(!System.IO.File.Exists(Path.Combine(root,"ready")))
         {
             var staging=root+"-"+Guid.NewGuid().ToString("N");
             try
             {
                 Directory.CreateDirectory(staging);
-                System.IO.Compression.ZipFile.ExtractToDirectory(Path.Combine(pluginDir,"whisper-native.zip"),staging);
+                System.IO.Compression.ZipFile.ExtractToDirectory(Path.Combine(pluginDir,"whisper-engine.zip"),staging);
                 System.IO.File.WriteAllText(Path.Combine(staging,"ready"),"1");
                 if(Directory.Exists(root))Directory.Delete(root,true);
                 Directory.Move(staging,root);
             }
             finally { if(Directory.Exists(staging))Directory.Delete(staging,true); }
         }
-        Whisper.net.LibraryLoader.RuntimeOptions.LibraryPath=Path.Combine(root,"anchor");
-        Whisper.net.LibraryLoader.RuntimeOptions.RuntimeLibraryOrder=[Whisper.net.LibraryLoader.RuntimeLibrary.Cpu,Whisper.net.LibraryLoader.RuntimeLibrary.CpuNoAvx];
+        return root;
+    }
+    private sealed class EngineContext(string root) : AssemblyLoadContext("CleanFin optional speech engine",false)
+    {
+        protected override System.Reflection.Assembly? Load(System.Reflection.AssemblyName name)
+        {
+            var path=Path.Combine(root,name.Name+".dll");
+            return System.IO.File.Exists(path)?LoadFromAssemblyPath(path):null;
+        }
+    }
+    private static EngineContext? engineContext;
+    private IDisposable OpenEngine(string model)
+    {
+        var root=PrepareRuntime();
+        logger.LogInformation("CleanFin optional runtime: {OS} {Arch}; AVX2={Avx}; files={Files}",RuntimeInformation.OSDescription,RuntimeInformation.ProcessArchitecture,System.Runtime.Intrinsics.X86.Avx2.IsSupported,string.Join(",",Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories).Select(p=>Path.GetRelativePath(root,p))));
+        engineContext??=new EngineContext(root);
+        var assembly=engineContext.LoadFromAssemblyPath(Path.Combine(root,"CleanFin.SpeechEngine.dll"));
+        return (IDisposable)Activator.CreateInstance(assembly.GetType("CleanFin.SpeechEngine.Engine",true)!,ModelPath(model),root)!;
+    }
+    [HttpPost("test/{model}")]
+    public async Task<IActionResult> Test(string model,CancellationToken ct)
+    {
+        if(!Models.Contains(model)||!System.IO.File.Exists(ModelPath(model)))return BadRequest("Install selected model first.");
+        if(!await Gate.WaitAsync(0,ct))return Conflict("Another operation is running.");
+        try{using var engine=OpenEngine(model);return Ok(new {ready=true});}
+        catch(Exception ex){logger.LogError(ex,"CleanFin optional engine test failed");return BadRequest(ex.GetBaseException().Message);}
+        finally{Gate.Release();}
     }
     public sealed class RefineRequest { public string Model {get;set;}="base.en"; public int ContextMs {get;set;}=2000; }
     [HttpPost("{item:guid}/refine")]
@@ -95,9 +122,8 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
             if(media is null||record.MediaSourceId!=item||!System.IO.File.Exists(media.Path)||!media.GetMediaStreams().Any(s=>s.Index==record.AudioStreamIndex&&s.Type==MediaStreamType.Audio))return BadRequest("Hybrid analysis currently requires the primary local media source and a valid audio track.");
             var candidates=record.Events.Where(e=>e.TimingPrecision=="cue"&&e.TimingSource=="subtitle").OrderBy(e=>e.StartMs).ToList();
             if(candidates.Count==0)return Ok(record);
-            PrepareRuntime();
-            using var factory=WhisperFactory.FromPath(ModelPath(request.Model));
-            using var processor=factory.CreateBuilder().WithLanguage("en").WithThreads(Math.Clamp(Environment.ProcessorCount/2,1,4)).WithNoContext().WithTokenTimestamps().SplitOnWord().WithMaxSegmentLength(1).Build();
+            using var engine=OpenEngine(request.Model);
+            var recognize=engine.GetType().GetMethod("Recognize")!;
             var windows=new List<(long Start,long End,List<FilterEvent> Events)>();
             foreach(var e in candidates)
             {
@@ -117,15 +143,9 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                     using var process=Process.Start(psi)??throw new IOException("FFmpeg failed to start.");
                     var stderr=process.StandardError.ReadToEndAsync();
                     try{await process.WaitForExitAsync(ct);}catch(OperationCanceledException){if(!process.HasExited)process.Kill(true);await process.WaitForExitAsync();throw;}
-                    await stderr;if(process.ExitCode!=0)continue;
-                    var words=new List<(string Text,long Start,long End)>();
-                    await using(var audio=System.IO.File.OpenRead(temp))
-                    await foreach(var segment in processor.ProcessAsync(audio,ct))
-                    {
-                        var word=Regex.Replace(segment.Text.Trim().ToLowerInvariant(),@"^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$","");
-                        var start=w.Start+(long)segment.Start.TotalMilliseconds;var end=w.Start+(long)segment.End.TotalMilliseconds;
-                        if(end>start&&end<=w.End&&start>=w.Start)words.Add((word,start,end));
-                    }
+                    var error=await stderr;if(process.ExitCode!=0){logger.LogWarning("CleanFin audio extraction failed: {Error}",error);continue;}
+                    var relative=await (Task<List<(string Text,long Start,long End)>>)recognize.Invoke(engine,new object[]{temp,ct})!;
+                    var words=relative.Select(x=>(x.Text,Start:w.Start+x.Start,End:w.Start+x.End)).Where(x=>x.End>x.Start&&x.End<=w.End&&x.Start>=w.Start).ToList();
                     foreach(var e in w.Events)
                     {
                         var term=e.ContentId["language.en.".Length..];
@@ -137,7 +157,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                     }
                 }
                 catch(OperationCanceledException){throw;}
-                catch(Exception){ /* preserve original cue on extraction or inference failure */ }
+                catch(Exception ex){logger.LogWarning(ex,"CleanFin hybrid window failed; retaining cue");}
                 finally{System.IO.File.Delete(temp);}
             }
             ct.ThrowIfCancellationRequested();
@@ -145,7 +165,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
             RecordEngine.Save(record,true);return Ok(record);
         }
         catch(OperationCanceledException){throw;}
-        catch(Exception ex){return BadRequest("Hybrid analysis failed: "+ex.GetType().Name+" — "+ex.Message);}
+        catch(Exception ex){logger.LogError(ex,"CleanFin optional engine failed on {OS} {Arch}",RuntimeInformation.OSDescription,RuntimeInformation.ProcessArchitecture);return BadRequest("Hybrid analysis failed: "+ex.GetBaseException().Message);}
         finally{Gate.Release();}
     }
 }
