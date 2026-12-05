@@ -24,35 +24,45 @@ jobs:
           mkdir -p artifacts/package
           cp artifacts/build/Jellyfin.Plugin.CleanFin.dll artifacts/package/
           cp artifacts/build/Whisper.net.dll artifacts/package/
-          if [ -d artifacts/build/runtimes ]; then cp -r artifacts/build/runtimes artifacts/package/; else echo 'Missing native runtimes'; exit 1; fi
+          test -d artifacts/build/runtimes
+          (cd artifacts/build && zip -r ../package/whisper-native.zip runtimes)
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          p=Path('artifacts/package')
+          assert {x.name for x in p.rglob('*.dll')} == {'Jellyfin.Plugin.CleanFin.dll','Whisper.net.dll'}
+          with zipfile.ZipFile(p/'whisper-native.zip') as z:
+              assert any(n.endswith('libwhisper.so') for n in z.namelist())
+              assert any('/noavx/' in n for n in z.namelist())
+          PY
           cd artifacts/package
-          zip -r ../CleanFin_0.0.7.0.zip .
+          zip -r ../CleanFin_0.0.7.1.zip .
       - uses: actions/upload-artifact@v4
         with:
           name: CleanFin
-          path: artifacts/CleanFin_0.0.7.0.zip
+          path: artifacts/CleanFin_0.0.7.1.zip
       - name: Publish immutable version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.0.7 >/dev/null 2>&1; then
+          if gh release view v0.0.7.1 >/dev/null 2>&1; then
             echo "Release already exists; increment version before publishing."
             exit 1
           fi
-          gh release create v0.0.7 artifacts/CleanFin_0.0.7.0.zip --target "$GITHUB_SHA" --title "CleanFin v0.0.7" --notes "Experimental HLS audio muting. Not parental enforcement."
+          gh release create v0.0.7.1 artifacts/CleanFin_0.0.7.1.zip --target "$GITHUB_SHA" --title "CleanFin v0.0.7.1" --notes "Experimental HLS audio muting. Not parental enforcement."
       - name: Update catalog
         run: |
           python3 - <<'PY'
           import json, hashlib, datetime
           from pathlib import Path
-          asset = Path('artifacts/CleanFin_0.0.7.0.zip')
-          record = [{"guid":"9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35","name":"CleanFin","description":"Experimental content filtering foundation. Filtering not active.","overview":"Experimental HLS audio muting","owner":"poolroxjosh","category":"General","versions":[{"version":"0.0.7.0","changelog":"Experimental local hybrid analysis and model management","targetAbi":"12.0.0.0","sourceUrl":"https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7/CleanFin_0.0.7.0.zip","checksum":hashlib.md5(asset.read_bytes()).hexdigest(),"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat()}]}]
+          asset = Path('artifacts/CleanFin_0.0.7.1.zip')
+          record = [{"guid":"9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35","name":"CleanFin","description":"Experimental content filtering foundation. Filtering not active.","overview":"Experimental HLS audio muting","owner":"poolroxjosh","category":"General","versions":[{"version":"0.0.7.1","changelog":"Isolate native Whisper libraries from Jellyfin assembly discovery","targetAbi":"12.0.0.0","sourceUrl":"https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.1/CleanFin_0.0.7.1.zip","checksum":hashlib.md5(asset.read_bytes()).hexdigest(),"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat()}]}]
           old = json.loads(Path('manifest.json').read_text())
-          record[0]['versions'].extend(v for p in old for v in p['versions'] if v['version'] != '0.0.7.0')
+          record[0]['versions'].extend(v for p in old for v in p['versions'] if v['version'] != '0.0.7.1')
           Path('manifest.json').write_text(json.dumps(record,indent=2)+'\n')
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          git commit -m "Publish CleanFin v0.0.7 catalog"
+          git commit -m "Publish CleanFin v0.0.7.1 catalog"
           git push origin HEAD:main

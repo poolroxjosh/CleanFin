@@ -60,6 +60,26 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
         if(!await Gate.WaitAsync(0,ct))return Conflict("Model or analysis in use.");
         try{System.IO.File.Delete(ModelPath(model));return Ok();}finally{Gate.Release();}
     }
+    private static void PrepareRuntime()
+    {
+        var pluginDir=Path.GetDirectoryName(typeof(HybridController).Assembly.Location)!;
+        var root=Path.Combine(Plugin.Instance!.RecordDirectory,"runtime-1.9.1-package2");
+        if(!System.IO.File.Exists(Path.Combine(root,"ready")))
+        {
+            var staging=root+"-"+Guid.NewGuid().ToString("N");
+            try
+            {
+                Directory.CreateDirectory(staging);
+                System.IO.Compression.ZipFile.ExtractToDirectory(Path.Combine(pluginDir,"whisper-native.zip"),staging);
+                System.IO.File.WriteAllText(Path.Combine(staging,"ready"),"1");
+                if(Directory.Exists(root))Directory.Delete(root,true);
+                Directory.Move(staging,root);
+            }
+            finally { if(Directory.Exists(staging))Directory.Delete(staging,true); }
+        }
+        Whisper.net.LibraryLoader.RuntimeOptions.LibraryPath=Path.Combine(root,"anchor");
+        Whisper.net.LibraryLoader.RuntimeOptions.RuntimeLibraryOrder=[Whisper.net.LibraryLoader.RuntimeLibrary.Cpu,Whisper.net.LibraryLoader.RuntimeLibrary.CpuNoAvx];
+    }
     public sealed class RefineRequest { public string Model {get;set;}="base.en"; public int ContextMs {get;set;}=2000; }
     [HttpPost("{item:guid}/refine")]
     public async Task<IActionResult> Refine(Guid item,[FromBody] RefineRequest request,CancellationToken ct)
@@ -75,6 +95,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
             if(media is null||record.MediaSourceId!=item||!System.IO.File.Exists(media.Path)||!media.GetMediaStreams().Any(s=>s.Index==record.AudioStreamIndex&&s.Type==MediaStreamType.Audio))return BadRequest("Hybrid analysis currently requires the primary local media source and a valid audio track.");
             var candidates=record.Events.Where(e=>e.TimingPrecision=="cue"&&e.TimingSource=="subtitle").OrderBy(e=>e.StartMs).ToList();
             if(candidates.Count==0)return Ok(record);
+            PrepareRuntime();
             using var factory=WhisperFactory.FromPath(ModelPath(request.Model));
             using var processor=factory.CreateBuilder().WithLanguage("en").WithThreads(Math.Clamp(Environment.ProcessorCount/2,1,4)).WithNoContext().WithTokenTimestamps().SplitOnWord().WithMaxSegmentLength(1).Build();
             var windows=new List<(long Start,long End,List<FilterEvent> Events)>();
@@ -124,7 +145,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
             RecordEngine.Save(record,true);return Ok(record);
         }
         catch(OperationCanceledException){throw;}
-        catch(Exception ex){return BadRequest("Hybrid analysis failed: "+ex.GetType().Name);}
+        catch(Exception ex){return BadRequest("Hybrid analysis failed: "+ex.GetType().Name+" — "+ex.Message);}
         finally{Gate.Release();}
     }
 }
