@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.3.1",
+        "changelog": "Fix omitted optional MVC arguments and log probe decisions; no muting",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.3.1/CleanFin_0.0.3.1.zip",
+        "checksum": "ba642c309421ca5ae547305eb220758e",
+        "timestamp": "2026-12-05T06:19:39.998823+00:00"
+      },
+      {
         "version": "0.0.3.0",
         "changelog": "Experimental audio negotiation probe; no muting",
         "targetAbi": "12.0.0.0",
