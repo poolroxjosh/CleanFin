@@ -65,7 +65,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
     private static string PrepareRuntime()
     {
         var pluginDir=Path.GetDirectoryName(typeof(HybridController).Assembly.Location)!;
-        var root=Path.Combine(Plugin.Instance!.RecordDirectory,"runtime-1.9.1-package3");
+        var root=Path.Combine(Plugin.Instance!.RecordDirectory,"runtime-1.9.1-package4");
         if(!System.IO.File.Exists(Path.Combine(root,"ready")))
         {
             var staging=root+"-"+Guid.NewGuid().ToString("N");

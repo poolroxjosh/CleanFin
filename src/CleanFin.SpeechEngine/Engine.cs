@@ -5,10 +5,19 @@ using System.Text.RegularExpressions;
 namespace CleanFin.SpeechEngine;
 public sealed class Engine : IDisposable
 {
+    private static IntPtr openMpHandle;
+    private static void PrepareLinuxDependencies(string root)
+    {
+        if (!OperatingSystem.IsLinux() || RuntimeInformation.ProcessArchitecture != Architecture.X64) return;
+        // Keep the handle alive for the lifetime of the optional engine.
+        if (openMpHandle == IntPtr.Zero)
+            openMpHandle = NativeLibrary.Load(Path.Combine(root,"support","linux-x64","libgomp.so.1"));
+    }
     private readonly WhisperFactory factory;
     private readonly WhisperProcessor processor;
     public Engine(string model,string root)
     {
+        PrepareLinuxDependencies(root);
         RuntimeOptions.LibraryPath=Path.Combine(root,"anchor");
         RuntimeOptions.RuntimeLibraryOrder=[RuntimeLibrary.Cpu,RuntimeLibrary.CpuNoAvx];
         try { factory=WhisperFactory.FromPath(model); }
