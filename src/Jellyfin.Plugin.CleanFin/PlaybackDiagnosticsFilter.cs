@@ -40,19 +40,32 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
         }
         catch (Exception ex) { logger.LogWarning("CleanFin request diagnostics failed: {ErrorType}", ex.GetType().Name); }
         var config = Plugin.Instance?.Configuration;
-        if (config?.AudioProbeEnabled == true && Guid.TryParse(config.TestUserId, out var targetUser) && targetUser != Guid.Empty && Guid.TryParse(userId, out var actualUser) && actualUser == targetUser && Guid.TryParse(config.TestItemId, out var targetItem) && targetItem != Guid.Empty && Guid.TryParse(itemId, out var actualItem) && actualItem == targetItem)
+        var userValid = Guid.TryParse(config?.TestUserId, out var targetUser) && targetUser != Guid.Empty;
+        var itemValid = Guid.TryParse(config?.TestItemId, out var targetItem) && targetItem != Guid.Empty;
+        var userMatch = userValid && Guid.TryParse(userId, out var actualUser) && actualUser == targetUser;
+        var itemMatch = itemValid && Guid.TryParse(itemId, out var actualItem) && actualItem == targetItem;
+        var negotiation = path.EndsWith("/PlaybackInfo", StringComparison.OrdinalIgnoreCase);
+        var hls = string.Equals(controller, "DynamicHls", StringComparison.OrdinalIgnoreCase);
+        if ((negotiation || hls) && (enabled || config?.AudioProbeEnabled == true))
         {
-            if (path.EndsWith("/PlaybackInfo", StringComparison.OrdinalIgnoreCase) && context.ActionArguments.ContainsKey("allowAudioStreamCopy") && context.ActionArguments.ContainsKey("enableDirectPlay"))
+            logger.LogInformation("CleanFin probe decision: action={Action} enabled={Enabled} userValid={UserValid} itemValid={ItemValid} userMatch={UserMatch} itemMatch={ItemMatch} arguments={Arguments}", action, config?.AudioProbeEnabled, userValid, itemValid, userMatch, itemMatch, string.Join(",", context.ActionArguments.Keys));
+        }
+        if (config?.AudioProbeEnabled == true && userMatch && itemMatch && (negotiation || hls))
+        {
+            // Optional MVC parameters may be absent from ActionArguments even when declared.
+            var parameters = context.ActionDescriptor.Parameters;
+            bool SetFlag(string name, bool value)
             {
-                context.ActionArguments["allowAudioStreamCopy"] = false;
-                context.ActionArguments["enableDirectPlay"] = false;
-                logger.LogInformation("CleanFin audio probe: disabled direct play and audio copy for negotiation; video options unchanged; NO MUTING");
+                var parameter = parameters.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (parameter is null || (parameter.ParameterType != typeof(bool) && parameter.ParameterType != typeof(bool?))) return false;
+                context.ActionArguments.TryGetValue(parameter.Name, out var previous);
+                context.ActionArguments[parameter.Name] = value;
+                logger.LogInformation("CleanFin audio probe: {Parameter} before={Before} after={After}; NO MUTING", parameter.Name, previous, value);
+                return true;
             }
-            else if (string.Equals(controller, "DynamicHls", StringComparison.OrdinalIgnoreCase) && context.ActionArguments.ContainsKey("allowAudioStreamCopy"))
-            {
-                context.ActionArguments["allowAudioStreamCopy"] = false;
-                logger.LogInformation("CleanFin audio probe: disabled audio copy for HLS; video options unchanged; NO MUTING");
-            }
+            var audioChanged = SetFlag("allowAudioStreamCopy", false);
+            var directChanged = negotiation && SetFlag("enableDirectPlay", false);
+            logger.LogInformation("CleanFin audio probe result: audioArgument={AudioArgument} directPlayArgument={DirectArgument}; declaredParameters={Parameters}", audioChanged, directChanged, string.Join(",", parameters.Select(p => p.Name)));
         }
         var result = await next();
         if (!enabled) return;
