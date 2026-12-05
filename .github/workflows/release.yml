@@ -24,33 +24,33 @@ jobs:
           mkdir -p artifacts/package
           cp artifacts/build/Jellyfin.Plugin.CleanFin.dll artifacts/package/
           cd artifacts/package
-          zip ../CleanFin_0.0.5.1.zip Jellyfin.Plugin.CleanFin.dll
+          zip ../CleanFin_0.0.6.0.zip Jellyfin.Plugin.CleanFin.dll
       - uses: actions/upload-artifact@v4
         with:
           name: CleanFin
-          path: artifacts/CleanFin_0.0.5.1.zip
+          path: artifacts/CleanFin_0.0.6.0.zip
       - name: Publish immutable version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.0.5.1 >/dev/null 2>&1; then
+          if gh release view v0.0.6 >/dev/null 2>&1; then
             echo "Release already exists; increment version before publishing."
             exit 1
           fi
-          gh release create v0.0.5.1 artifacts/CleanFin_0.0.5.1.zip --target "$GITHUB_SHA" --title "CleanFin v0.0.5.1" --notes "Experimental HLS audio muting. Not parental enforcement."
+          gh release create v0.0.6 artifacts/CleanFin_0.0.6.0.zip --target "$GITHUB_SHA" --title "CleanFin v0.0.6" --notes "Experimental HLS audio muting. Not parental enforcement."
       - name: Update catalog
         run: |
           python3 - <<'PY'
           import json, hashlib, datetime
           from pathlib import Path
-          asset = Path('artifacts/CleanFin_0.0.5.1.zip')
-          record = [{"guid":"9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35","name":"CleanFin","description":"Experimental content filtering foundation. Filtering not active.","overview":"Experimental HLS audio muting","owner":"poolroxjosh","category":"General","versions":[{"version":"0.0.5.1","changelog":"Bound media source matching and explicit track diagnostics","targetAbi":"12.0.0.0","sourceUrl":"https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.5.1/CleanFin_0.0.5.1.zip","checksum":hashlib.md5(asset.read_bytes()).hexdigest(),"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat()}]}]
+          asset = Path('artifacts/CleanFin_0.0.6.0.zip')
+          record = [{"guid":"9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35","name":"CleanFin","description":"Experimental content filtering foundation. Filtering not active.","overview":"Experimental HLS audio muting","owner":"poolroxjosh","category":"General","versions":[{"version":"0.0.6.0","changelog":"Subtitle scanning and censored results","targetAbi":"12.0.0.0","sourceUrl":"https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.6/CleanFin_0.0.6.0.zip","checksum":hashlib.md5(asset.read_bytes()).hexdigest(),"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat()}]}]
           old = json.loads(Path('manifest.json').read_text())
-          record[0]['versions'].extend(v for p in old for v in p['versions'] if v['version'] != '0.0.5.1')
+          record[0]['versions'].extend(v for p in old for v in p['versions'] if v['version'] != '0.0.6.0')
           Path('manifest.json').write_text(json.dumps(record,indent=2)+'\n')
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          git commit -m "Publish CleanFin v0.0.5.1 catalog"
+          git commit -m "Publish CleanFin v0.0.6 catalog"
           git push origin HEAD:main

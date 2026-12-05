@@ -19,11 +19,13 @@ public sealed class FilterEvent
     public long StartMs { get; set; }
     public long EndMs { get; set; }
     public string ContentId { get; set; } = "";
+    public string TimingSource { get; set; } = "manual";
+    public string TimingPrecision { get; set; } = "unknown";
 }
 public static class RecordEngine
 {
-    public const int DictionaryVersion = 1;
-    public static readonly string[] Words = ["fuck","fucking","motherfucker","shit","bullshit","damn","hell","bitch","asshole","bastard","goddamn","oh-my-god"];
+    public const int DictionaryVersion = 2;
+    public static readonly string[] Words = ["fuck","fucking","motherfucker","shit","bullshit","damn","hell","bitch","asshole","bastard","goddamn","oh-my-god","fucked","fucker","motherfucking","shitty","dammit","goddammit","bitches","ass","piss","crap","dick","jesus-christ"];
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     public static void Validate(FilteringRecord r)
     {
@@ -54,12 +56,12 @@ public static class RecordEngine
         if (r.ItemId != item) throw new FormatException("Record item mismatch.");
         return r;
     }
-    public static void Save(FilteringRecord r)
+    public static void Save(FilteringRecord r, bool scanned = false)
     {
         Validate(r);
         // Manual records never assert complete dictionary coverage.
         r.ReviewStatus = "unreviewed";
-        r.AnalyzerVersion = "manual";
+        if (!scanned) r.AnalyzerVersion = "manual";
         var dir = Plugin.Instance!.RecordDirectory;
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir,r.ItemId.ToString("N")+".json");
