@@ -67,7 +67,38 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
             var directChanged = negotiation && SetFlag("enableDirectPlay", false);
             logger.LogInformation("CleanFin audio probe result: audioArgument={AudioArgument} directPlayArgument={DirectArgument}; declaredParameters={Parameters}", audioChanged, directChanged, string.Join(",", parameters.Select(p => p.Name)));
         }
-        var result = await next();
+        string? muteFilter = null;
+        if (config?.MuteEnabled == true && config.AudioProbeEnabled && userMatch && itemMatch && hls)
+        {
+            try
+            {
+                if (!MuteTranscodeProxy.Registered) throw new InvalidOperationException("Transcode service was not available for decoration.");
+                if (context.ActionArguments.TryGetValue("params", out var packed) && !string.IsNullOrEmpty(packed?.ToString())) throw new InvalidOperationException("Packed parameters are unsupported.");
+                muteFilter = MuteTranscodeProxy.BuildFilter(config.MuteIntervals);
+                if (!context.ActionArguments.TryGetValue("playSessionId", out var session) || string.IsNullOrWhiteSpace(session?.ToString())) throw new InvalidOperationException("Missing playback session.");
+                var original = session!.ToString()!;
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId + "|" + itemId + "|" + muteFilter))).ToLowerInvariant()[..24];
+                var prefix = "cf-" + hash + "-";
+                if (original.StartsWith("cf-", StringComparison.Ordinal) && !original.StartsWith(prefix, StringComparison.Ordinal)) throw new InvalidOperationException("Stale filtered session.");
+                context.ActionArguments["playSessionId"] = original.StartsWith(prefix, StringComparison.Ordinal) ? original : prefix + original;
+                logger.LogInformation("CleanFin mute experiment: isolated HLS session; filter={Filter}", muteFilter);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning("CleanFin mute experiment rejected: {Reason}", ex.Message);
+                context.Result = new StatusCodeResult(409);
+                return;
+            }
+        }
+        else if (hls && context.ActionArguments.TryGetValue("playSessionId", out var supplied) && supplied?.ToString()?.StartsWith("cf-", StringComparison.Ordinal) == true)
+        {
+            context.Result = new StatusCodeResult(409);
+            return;
+        }
+        var previousFilter = MuteTranscodeProxy.ActiveFilter.Value;
+        ActionExecutedContext result;
+        try { MuteTranscodeProxy.ActiveFilter.Value = muteFilter; result = await next(); }
+        finally { MuteTranscodeProxy.ActiveFilter.Value = previousFilter; }
         if (!enabled) return;
         try
         {
