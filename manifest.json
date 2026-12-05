@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.7.2",
+        "changelog": "Include missing managed AI dependency and validate reflection loading",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.2/CleanFin_0.0.7.2.zip",
+        "checksum": "b12b7ea354521ceb0307baeb1835c2e6",
+        "timestamp": "2026-12-05T22:36:38.546024+00:00"
+      },
+      {
         "version": "0.0.7.1",
         "changelog": "Isolate native Whisper libraries from Jellyfin assembly discovery",
         "targetAbi": "12.0.0.0",
