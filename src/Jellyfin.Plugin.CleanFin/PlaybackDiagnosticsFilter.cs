@@ -17,16 +17,32 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
             || string.Equals(controller, "Playstate", StringComparison.OrdinalIgnoreCase)
             || string.Equals(controller, "Videos", StringComparison.OrdinalIgnoreCase)
             || string.Equals(controller, "DynamicHls", StringComparison.OrdinalIgnoreCase);
-        var result = await next();
-        if (!enabled || !playback) return;
+        if (!enabled || !playback) { await next(); return; }
+        string userId = "unknown", itemId = "unknown", sourceId = "unknown";
+        var user = context.HttpContext.User;
         try
         {
-            var user = context.HttpContext.User;
-            var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? user.FindFirst("UserId")?.Value ?? "unknown";
-            var itemId = route.TryGetValue("itemId", out var item) ? item?.ToString() : null;
-            if (itemId is null && context.ActionArguments.TryGetValue("itemId", out var arg)) itemId = arg?.ToString();
-            var sourceId = context.HttpContext.Request.Query["MediaSourceId"].ToString();
-            logger.LogInformation("CleanFin playback: controller={Controller} action={Action} user={UserId} item={ItemId} source={SourceId} status={Status}", controller, action, userId, itemId, sourceId, context.HttpContext.Response.StatusCode);
+            var claim = user.Claims.FirstOrDefault(c => c.Type.Equals("Jellyfin-UserId", StringComparison.OrdinalIgnoreCase));
+            if (user.Identity?.IsAuthenticated == true && Guid.TryParse(claim?.Value, out var id) && id != Guid.Empty) userId = id.ToString("D");
+            string Normalize(object? value) => Guid.TryParse(value?.ToString(), out var parsed) && parsed != Guid.Empty ? parsed.ToString("D") : "unknown";
+            itemId = Normalize(route.TryGetValue("itemId", out var item) ? item : null);
+            if (itemId == "unknown" && context.ActionArguments.TryGetValue("itemId", out var arg)) itemId = Normalize(arg);
+            sourceId = Normalize(context.HttpContext.Request.Query["MediaSourceId"].ToString());
+            foreach (var argValue in context.ActionArguments.Values)
+            {
+                if (argValue is null) continue;
+                var type = argValue.GetType();
+                if (itemId == "unknown") itemId = Normalize(type.GetProperty("ItemId")?.GetValue(argValue));
+                if (sourceId == "unknown") sourceId = Normalize(type.GetProperty("MediaSourceId")?.GetValue(argValue));
+            }
+            if (userId == "unknown") logger.LogInformation("CleanFin identity unresolved: authenticated={Authenticated} jellyfinUserClaimPresent={ClaimPresent}", user.Identity?.IsAuthenticated == true, claim is not null);
+            if (path.EndsWith("/PlaybackInfo", StringComparison.OrdinalIgnoreCase)) logger.LogInformation("CleanFin before negotiation: user={UserId} item={ItemId}", userId, itemId);
+        }
+        catch (Exception ex) { logger.LogWarning("CleanFin request diagnostics failed: {ErrorType}", ex.GetType().Name); }
+        var result = await next();
+        try
+        {
+            logger.LogInformation("CleanFin playback: controller={Controller} action={Action} user={UserId} item={ItemId} source={SourceId} status={Status}", controller, action, userId, itemId, sourceId, (result.Result as ObjectResult)?.StatusCode ?? context.HttpContext.Response.StatusCode);
             if (path.EndsWith("/PlaybackInfo", StringComparison.OrdinalIgnoreCase) && result.Result is ObjectResult obj && obj.Value is not null)
             {
                 using var json = JsonDocument.Parse(JsonSerializer.Serialize(obj.Value));
