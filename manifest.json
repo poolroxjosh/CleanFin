@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.6.0",
+        "changelog": "Subtitle scanning and censored results",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.6/CleanFin_0.0.6.0.zip",
+        "checksum": "2896b46c726f4f82e2ada401de8d0e95",
+        "timestamp": "2026-12-05T22:08:10.247400+00:00"
+      },
+      {
         "version": "0.0.5.1",
         "changelog": "Bound media source matching and explicit track diagnostics",
         "targetAbi": "12.0.0.0",
