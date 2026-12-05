@@ -31,7 +31,7 @@ jobs:
           (cd artifacts/engine && zip -r ../package/whisper-engine.zip .)
           test "$(find artifacts/package -name '*.dll' | wc -l)" = 1
           cd artifacts/package
-          zip -r ../CleanFin_0.0.7.4.zip .
+          zip -r ../CleanFin_0.0.7.5.zip .
       - name: Verify native initialization from packaged engine
         run: |
           mkdir -p artifacts/extracted
@@ -57,29 +57,29 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: CleanFin
-          path: artifacts/CleanFin_0.0.7.4.zip
+          path: artifacts/CleanFin_0.0.7.5.zip
       - name: Publish immutable version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.0.7.4 >/dev/null 2>&1; then
+          if gh release view v0.0.7.5 >/dev/null 2>&1; then
             echo "Release already exists; increment version before publishing."
             exit 1
           fi
-          gh release create v0.0.7.4 artifacts/CleanFin_0.0.7.4.zip --target "$GITHUB_SHA" --title "CleanFin v0.0.7.4" --notes "Experimental HLS audio muting. Not parental enforcement."
+          gh release create v0.0.7.5 artifacts/CleanFin_0.0.7.5.zip --target "$GITHUB_SHA" --title "CleanFin v0.0.7.5" --notes "Experimental HLS audio muting. Not parental enforcement."
       - name: Update catalog
         run: |
           python3 - <<'PY'
           import json, hashlib, datetime
           from pathlib import Path
-          asset = Path('artifacts/CleanFin_0.0.7.4.zip')
-          record = [{"guid":"9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35","name":"CleanFin","description":"Experimental content filtering foundation. Filtering not active.","overview":"Experimental HLS audio muting","owner":"poolroxjosh","category":"General","versions":[{"version":"0.0.7.4","changelog":"Bundle Linux x64 OpenMP runtime and validate native dependency resolution","targetAbi":"12.0.0.0","sourceUrl":"https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.4/CleanFin_0.0.7.4.zip","checksum":hashlib.md5(asset.read_bytes()).hexdigest(),"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat()}]}]
+          asset = Path('artifacts/CleanFin_0.0.7.5.zip')
+          record = [{"guid":"9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35","name":"CleanFin","description":"Experimental content filtering foundation. Filtering not active.","overview":"Experimental HLS audio muting","owner":"poolroxjosh","category":"General","versions":[{"version":"0.0.7.5","changelog":"Explicit audio-only extraction and honest refinement results","targetAbi":"12.0.0.0","sourceUrl":"https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.5/CleanFin_0.0.7.5.zip","checksum":hashlib.md5(asset.read_bytes()).hexdigest(),"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat()}]}]
           old = json.loads(Path('manifest.json').read_text())
-          record[0]['versions'].extend(v for p in old for v in p['versions'] if v['version'] != '0.0.7.4')
+          record[0]['versions'].extend(v for p in old for v in p['versions'] if v['version'] != '0.0.7.5')
           Path('manifest.json').write_text(json.dumps(record,indent=2)+'\n')
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          git commit -m "Publish CleanFin v0.0.7.4 catalog"
+          git commit -m "Publish CleanFin v0.0.7.5 catalog"
           git push origin HEAD:main

@@ -132,6 +132,10 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                 if(windows.Count>0&&start<=windows[^1].End&&end-windows[^1].Start<=30000){var w=windows[^1];w.Events.Add(e);windows[^1]=(w.Start,Math.Max(w.End,end),w.Events);}
                 else windows.Add((start,end,new List<FilterEvent>{e}));
             }
+            var audioTracks=media.GetMediaStreams().Where(x=>x.Type==MediaStreamType.Audio).OrderBy(x=>x.Index).ToList();
+            var ordinal=audioTracks.FindIndex(x=>x.Index==record.AudioStreamIndex);
+            if(ordinal<0)return BadRequest("Audio track not found.");
+            int analyzed=0,failed=0,refined=0;
             foreach(var w in windows)
             {
                 ct.ThrowIfCancellationRequested();
@@ -139,12 +143,14 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                 try
                 {
                     var psi=new ProcessStartInfo(encoder.EncoderPath){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};
-                    foreach(var arg in new[]{"-nostdin","-v","error","-ss",(w.Start/1000m).ToString(CultureInfo.InvariantCulture),"-i",media.Path,"-t",((w.End-w.Start)/1000m).ToString(CultureInfo.InvariantCulture),"-map","0:"+record.AudioStreamIndex,"-vn","-ac","1","-ar","16000","-c:a","pcm_s16le","-y",temp})psi.ArgumentList.Add(arg);
+                    foreach(var arg in new[]{"-nostdin","-v","error","-ss",(w.Start/1000m).ToString(CultureInfo.InvariantCulture),"-i",media.Path,"-t",((w.End-w.Start)/1000m).ToString(CultureInfo.InvariantCulture),"-map","0:a:"+ordinal,"-vn","-sn","-dn","-ac","1","-ar","16000","-c:a","pcm_s16le","-f","wav","-y",temp})psi.ArgumentList.Add(arg);
+                    logger.LogInformation("CleanFin extracting audio ordinal={Ordinal} stream={Stream} start={Start} end={End}",ordinal,record.AudioStreamIndex,w.Start,w.End);
                     using var process=Process.Start(psi)??throw new IOException("FFmpeg failed to start.");
                     var stderr=process.StandardError.ReadToEndAsync();
                     try{await process.WaitForExitAsync(ct);}catch(OperationCanceledException){if(!process.HasExited)process.Kill(true);await process.WaitForExitAsync();throw;}
-                    var error=await stderr;if(process.ExitCode!=0){logger.LogWarning("CleanFin audio extraction failed: {Error}",error);continue;}
+                    var error=await stderr;if(process.ExitCode!=0){failed++;logger.LogWarning("CleanFin audio extraction failed: {Error}",error);continue;}
                     var relative=await (Task<List<(string Text,long Start,long End)>>)recognize.Invoke(engine,new object[]{temp,ct})!;
+                    analyzed++;
                     var words=relative.Select(x=>(x.Text,Start:w.Start+x.Start,End:w.Start+x.End)).Where(x=>x.End>x.Start&&x.End<=w.End&&x.Start>=w.Start).ToList();
                     foreach(var e in w.Events)
                     {
@@ -153,14 +159,17 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                         var hits=words.Where(x=>x.Text==term&&x.Start>=e.StartMs&&x.End<=e.EndMs&&x.End-x.Start<=1500).ToList();
                         // Multiple or uncertain matches retain the full cue.
                         if(hits.Count!=1)continue;
-                        e.StartMs=hits[0].Start;e.EndMs=hits[0].End;e.TimingSource="whisper-"+request.Model;e.TimingPrecision="word-estimate";
+                        e.StartMs=hits[0].Start;e.EndMs=hits[0].End;e.TimingSource="whisper-"+request.Model;e.TimingPrecision="word-estimate";refined++;
                     }
                 }
                 catch(OperationCanceledException){throw;}
-                catch(Exception ex){logger.LogWarning(ex,"CleanFin hybrid window failed; retaining cue");}
+                catch(Exception ex){failed++;logger.LogWarning(ex,"CleanFin hybrid window failed; retaining cue");}
                 finally{System.IO.File.Delete(temp);}
             }
             ct.ThrowIfCancellationRequested();
+            logger.LogInformation("CleanFin hybrid summary: analyzed={Analyzed} failed={Failed} refined={Refined}",analyzed,failed,refined);
+            if(analyzed==0)return BadRequest("No audio windows successfully analyzed. Existing record retained. See server logs.");
+            if(refined==0)return Ok(record);
             record.RecordRevision=checked(record.RecordRevision+1);record.AnalyzerVersion="hybrid-1/"+request.Model;
             RecordEngine.Save(record,true);return Ok(record);
         }
