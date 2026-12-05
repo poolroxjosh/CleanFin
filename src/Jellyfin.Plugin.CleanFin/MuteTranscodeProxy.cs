@@ -28,7 +28,7 @@ public class MuteTranscodeProxy : DispatchProxy
         var terms = new List<string>();
         foreach (var part in parts)
         {
-            var pair = part.Split('-');
+            var pair = part.Split('-', StringSplitOptions.TrimEntries);
             if (pair.Length != 2 || !decimal.TryParse(pair[0], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var start) ||
                 !decimal.TryParse(pair[1], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var end) || start < 0 || end <= start || end > 86400)
                 throw new FormatException("Invalid mute interval.");
@@ -58,6 +58,9 @@ public class MuteTranscodeProxy : DispatchProxy
         if (targetMethod.Name == "StartFfMpeg" && ActiveFilter.Value is string filter)
         {
             if (args is null || args.Length < 3 || args[2] is not string command) throw new InvalidOperationException("Unexpected transcode signature.");
+            var seek = Regex.Match(command, @"(?:^|\s)-ss\s+(\S+)");
+            var copyTimestamps = Regex.IsMatch(command, @"(?:^|\s)-copyts(?:\s|$)");
+            _logger.LogInformation("CleanFin timeline: seek={Seek} copyTimestamps={CopyTimestamps}; filter uses input audio PTS", seek.Success ? seek.Groups[1].Value : "none", copyTimestamps);
             args[2] = Inject(command, filter);
             _logger.LogInformation("CleanFin mute filter injected: {Filter}", filter);
         }

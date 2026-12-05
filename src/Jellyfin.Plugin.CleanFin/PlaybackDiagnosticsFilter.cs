@@ -60,7 +60,7 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
                 if (parameter is null || (parameter.ParameterType != typeof(bool) && parameter.ParameterType != typeof(bool?))) return false;
                 context.ActionArguments.TryGetValue(parameter.Name, out var previous);
                 context.ActionArguments[parameter.Name] = value;
-                logger.LogInformation("CleanFin audio probe: {Parameter} before={Before} after={After}; NO MUTING", parameter.Name, previous, value);
+                logger.LogInformation("CleanFin audio probe: {Parameter} before={Before} after={After}; negotiation flag only", parameter.Name, previous, value);
                 return true;
             }
             var audioChanged = SetFlag("allowAudioStreamCopy", false);
@@ -81,7 +81,7 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
                 var prefix = "cf-" + hash + "-";
                 if (original.StartsWith("cf-", StringComparison.Ordinal) && !original.StartsWith(prefix, StringComparison.Ordinal)) throw new InvalidOperationException("Stale filtered session.");
                 context.ActionArguments["playSessionId"] = original.StartsWith(prefix, StringComparison.Ordinal) ? original : prefix + original;
-                logger.LogInformation("CleanFin mute experiment: isolated HLS session; filter={Filter}", muteFilter);
+                if (enabled && (action?.Contains("Playlist", StringComparison.OrdinalIgnoreCase) == true)) logger.LogInformation("CleanFin mute experiment: isolated HLS session; filter={Filter}", muteFilter);
             }
             catch (Exception ex)
             {
