@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.7.4",
+        "changelog": "Bundle Linux x64 OpenMP runtime and validate native dependency resolution",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.4/CleanFin_0.0.7.4.zip",
+        "checksum": "ac419b39affa8f6385e7e55bf9872eea",
+        "timestamp": "2026-12-05T22:50:06.268471+00:00"
+      },
+      {
         "version": "0.0.7.3",
         "changelog": "Isolate optional speech engine and test native initialization",
         "targetAbi": "12.0.0.0",
