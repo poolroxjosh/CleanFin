@@ -1,8 +1,8 @@
 <!DOCTYPE html><html><body>
 <div id="cleanFinPage" data-role="page" class="page type-interior pluginConfigurationPage">
 <div data-role="content"><div class="content-primary">
-<h2>CleanFin 0.0.1</h2><p>Development foundation only. Filtering is not active. Do not rely on this version for parental controls.</p>
-<form id="cleanFinForm"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cleanFinDiagnostics"/><span>Diagnostic preference (reserved for future builds)</span></label><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></form><p id="cleanFinStatus" role="status"></p>
+<h2>CleanFin 0.0.2</h2><p>Playback diagnostics only. Filtering is not active. Do not rely on this version for parental controls.</p>
+<form id="cleanFinForm"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cleanFinDiagnostics"/><span>Enable playback diagnostics in Jellyfin server logs</span></label><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></form><p id="cleanFinStatus" role="status"></p>
 </div></div><script type="text/javascript">
 (function(){const id='9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35';const page=document.getElementById('cleanFinPage');const status=page.querySelector('#cleanFinStatus');const checkbox=page.querySelector('#cleanFinDiagnostics');
 page.addEventListener('pageshow',async()=>{try{const c=await ApiClient.getPluginConfiguration(id);checkbox.checked=c.DiagnosticsEnabled===true;status.textContent='Configuration loaded.';}catch(e){status.textContent='Load failed: '+e;}});
