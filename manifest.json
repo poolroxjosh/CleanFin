@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.7.3",
+        "changelog": "Isolate optional speech engine and test native initialization",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.3/CleanFin_0.0.7.3.zip",
+        "checksum": "b90478f0400ac4292d7e981078e5016c",
+        "timestamp": "2026-12-05T22:46:16.368197+00:00"
+      },
+      {
         "version": "0.0.7.2",
         "changelog": "Include missing managed AI dependency and validate reflection loading",
         "targetAbi": "12.0.0.0",
