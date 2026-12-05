@@ -3,10 +3,18 @@
     "guid": "9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35",
     "name": "CleanFin",
     "description": "Experimental content filtering foundation. Filtering not active.",
-    "overview": "Installation smoke test only",
+    "overview": "Playback diagnostics only",
     "owner": "poolroxjosh",
     "category": "General",
     "versions": [
+      {
+        "version": "0.0.2.0",
+        "changelog": "Playback interception diagnostics",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.2/CleanFin_0.0.2.0.zip",
+        "checksum": "aa577f563fa40fb5deedcfac2129ec05",
+        "timestamp": "2026-12-05T01:53:01.453418+00:00"
+      },
       {
         "version": "0.0.1.0",
         "changelog": "Initial installation smoke test",
