@@ -19,6 +19,8 @@ public sealed class FilterEvent
     public long StartMs { get; set; }
     public long EndMs { get; set; }
     public string ContentId { get; set; } = "";
+    public long? OriginalCueStartMs { get; set; }
+    public long? OriginalCueEndMs { get; set; }
     public string TimingSource { get; set; } = "manual";
     public string TimingPrecision { get; set; } = "unknown";
 }

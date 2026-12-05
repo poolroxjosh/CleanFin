@@ -14,7 +14,7 @@ public sealed class Engine : IDisposable
             openMpHandle = NativeLibrary.Load(Path.Combine(root,"support","linux-x64","libgomp.so.1"));
     }
     private readonly WhisperFactory factory;
-    private readonly WhisperProcessor processor;
+    private WhisperProcessor CreateProcessor() => factory.CreateBuilder().WithLanguage("en").WithThreads(Math.Clamp(Environment.ProcessorCount/2,1,4)).WithNoContext().WithTokenTimestamps().SplitOnWord().WithMaxSegmentLength(1).Build();
     public Engine(string model,string root)
     {
         PrepareLinuxDependencies(root);
@@ -41,11 +41,12 @@ public sealed class Engine : IDisposable
             }
             throw new InvalidOperationException(ex.Message+" | "+string.Join(" | ",details));
         }
-        try{processor=factory.CreateBuilder().WithLanguage("en").WithThreads(Math.Clamp(Environment.ProcessorCount/2,1,4)).WithNoContext().WithTokenTimestamps().SplitOnWord().WithMaxSegmentLength(1).Build();}
+        try{using var probe=CreateProcessor();}
         catch{factory.Dispose();throw;}
     }
     public async Task<List<(string Text,long Start,long End)>> Recognize(string path,CancellationToken ct)
     {
+        using var processor=CreateProcessor();
         var words=new List<(string,long,long)>();
         await using var audio=File.OpenRead(path);
         await foreach(var segment in processor.ProcessAsync(audio,ct))
@@ -55,5 +56,5 @@ public sealed class Engine : IDisposable
         }
         return words;
     }
-    public void Dispose(){processor.Dispose();factory.Dispose();}
+    public void Dispose(){factory.Dispose();}
 }

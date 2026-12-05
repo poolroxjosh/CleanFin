@@ -65,7 +65,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
     private static string PrepareRuntime()
     {
         var pluginDir=Path.GetDirectoryName(typeof(HybridController).Assembly.Location)!;
-        var root=Path.Combine(Plugin.Instance!.RecordDirectory,"runtime-1.9.1-package4");
+        var root=Path.Combine(Plugin.Instance!.RecordDirectory,"runtime-1.9.1-package5");
         if(!System.IO.File.Exists(Path.Combine(root,"ready")))
         {
             var staging=root+"-"+Guid.NewGuid().ToString("N");
@@ -120,14 +120,14 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
             var media=library.GetItemById(item);
             // Restrict initial experiment to the primary local file; never accept a client path.
             if(media is null||record.MediaSourceId!=item||!System.IO.File.Exists(media.Path)||!media.GetMediaStreams().Any(s=>s.Index==record.AudioStreamIndex&&s.Type==MediaStreamType.Audio))return BadRequest("Hybrid analysis currently requires the primary local media source and a valid audio track.");
-            var candidates=record.Events.Where(e=>e.TimingPrecision=="cue"&&e.TimingSource=="subtitle").OrderBy(e=>e.StartMs).ToList();
+            var candidates=record.Events.Where(e=>(e.TimingPrecision=="cue"&&e.TimingSource=="subtitle") || (e.OriginalCueStartMs.HasValue && e.OriginalCueEndMs.HasValue && e.TimingPrecision=="word-estimate")).OrderBy(e=>e.OriginalCueStartMs??e.StartMs).ToList();
             if(candidates.Count==0)return Ok(record);
             using var engine=OpenEngine(request.Model);
             var recognize=engine.GetType().GetMethod("Recognize")!;
             var windows=new List<(long Start,long End,List<FilterEvent> Events)>();
             foreach(var e in candidates)
             {
-                long start=Math.Max(0,e.StartMs-request.ContextMs),end=e.EndMs+request.ContextMs;
+                long start=Math.Max(0,(e.OriginalCueStartMs??e.StartMs)-request.ContextMs),end=(e.OriginalCueEndMs??e.EndMs)+request.ContextMs;
                 if(end-start>30000)continue;
                 if(windows.Count>0&&start<=windows[^1].End&&end-windows[^1].Start<=30000){var w=windows[^1];w.Events.Add(e);windows[^1]=(w.Start,Math.Max(w.End,end),w.Events);}
                 else windows.Add((start,end,new List<FilterEvent>{e}));
@@ -155,11 +155,28 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                     foreach(var e in w.Events)
                     {
                         var term=e.ContentId["language.en.".Length..];
-                        if(term.Contains('-'))continue; // retain phrase cues until phrase alignment is implemented
-                        var hits=words.Where(x=>x.Text==term&&x.Start>=e.StartMs&&x.End<=e.EndMs&&x.End-x.Start<=1500).ToList();
-                        // Multiple or uncertain matches retain the full cue.
-                        if(hits.Count!=1)continue;
+                        var cueStart=e.OriginalCueStartMs??e.StartMs;
+                        var cueEnd=e.OriginalCueEndMs??e.EndMs;
+                        var parts=term.Split('-');
+                        var hits=new List<(long Start,long End)>();
+                        for(int k=0;k+parts.Length<=words.Count;k++)
+                        {
+                            if(!parts.Select((p,j)=>words[k+j].Text==p).All(x=>x))continue;
+                            var first=words[k];var last=words[k+parts.Length-1];
+                            if(last.End<=first.Start || last.End-first.Start>1500*parts.Length)continue;
+                            if(Enumerable.Range(k,parts.Length-1).Any(j=>words[j+1].Start-words[j].End>500 || words[j+1].Start<words[j].Start))continue;
+                            if(first.Start<cueStart-350 || last.End>cueEnd+350 || first.Start>=cueEnd || last.End<=cueStart)continue;
+                            hits.Add((first.Start,last.End));
+                        }
+                        // Avoid narrowing repeated or ambiguous occurrences.
+                        if(hits.Count!=1)
+                        {
+                            logger.LogInformation("CleanFin refinement fallback cue={Start}-{End} recognizedSegments={Count} matchingCandidates={Hits}",cueStart,cueEnd,words.Count,hits.Count);
+                            continue;
+                        }
+                        e.OriginalCueStartMs=cueStart;e.OriginalCueEndMs=cueEnd;
                         e.StartMs=hits[0].Start;e.EndMs=hits[0].End;e.TimingSource="whisper-"+request.Model;e.TimingPrecision="word-estimate";refined++;
+                        logger.LogInformation("CleanFin refined cue={Start}-{End} to={WordStart}-{WordEnd}",cueStart,cueEnd,e.StartMs,e.EndMs);
                     }
                 }
                 catch(OperationCanceledException){throw;}
