@@ -6,3 +6,6 @@ Target Jellyfin 12.0 API baseline. Future milestones: verify playback intercepti
 
 ## Video policy
 CleanFin must not force a video codec, resolution, bitrate, or delivery method. Only require audio processing when applicable filter events exist; retain Jellyfin's normal video decisions subject to compatible transport. Identity must come from server-authenticated claims, never client-supplied user IDs.
+
+## 0.0.3 experimental probe
+Opt-in user/item-scoped audio negotiation changes only. No muting or enforcement. The transcode manager receives generated FFmpeg arguments after output path selection; injecting filters there without accounting for cache identity risks sharing filtered and unfiltered output. Resolve cache isolation and filter injection before enabling muting.

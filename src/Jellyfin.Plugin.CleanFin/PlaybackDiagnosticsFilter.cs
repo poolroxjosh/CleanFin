@@ -17,7 +17,7 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
             || string.Equals(controller, "Playstate", StringComparison.OrdinalIgnoreCase)
             || string.Equals(controller, "Videos", StringComparison.OrdinalIgnoreCase)
             || string.Equals(controller, "DynamicHls", StringComparison.OrdinalIgnoreCase);
-        if (!enabled || !playback) { await next(); return; }
+        if ((!enabled && Plugin.Instance?.Configuration.AudioProbeEnabled != true) || !playback) { await next(); return; }
         string userId = "unknown", itemId = "unknown", sourceId = "unknown";
         var user = context.HttpContext.User;
         try
@@ -39,7 +39,23 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
             if (path.EndsWith("/PlaybackInfo", StringComparison.OrdinalIgnoreCase)) logger.LogInformation("CleanFin before negotiation: user={UserId} item={ItemId}", userId, itemId);
         }
         catch (Exception ex) { logger.LogWarning("CleanFin request diagnostics failed: {ErrorType}", ex.GetType().Name); }
+        var config = Plugin.Instance?.Configuration;
+        if (config?.AudioProbeEnabled == true && Guid.TryParse(config.TestUserId, out var targetUser) && targetUser != Guid.Empty && Guid.TryParse(userId, out var actualUser) && actualUser == targetUser && Guid.TryParse(config.TestItemId, out var targetItem) && targetItem != Guid.Empty && Guid.TryParse(itemId, out var actualItem) && actualItem == targetItem)
+        {
+            if (path.EndsWith("/PlaybackInfo", StringComparison.OrdinalIgnoreCase) && context.ActionArguments.ContainsKey("allowAudioStreamCopy") && context.ActionArguments.ContainsKey("enableDirectPlay"))
+            {
+                context.ActionArguments["allowAudioStreamCopy"] = false;
+                context.ActionArguments["enableDirectPlay"] = false;
+                logger.LogInformation("CleanFin audio probe: disabled direct play and audio copy for negotiation; video options unchanged; NO MUTING");
+            }
+            else if (string.Equals(controller, "DynamicHls", StringComparison.OrdinalIgnoreCase) && context.ActionArguments.ContainsKey("allowAudioStreamCopy"))
+            {
+                context.ActionArguments["allowAudioStreamCopy"] = false;
+                logger.LogInformation("CleanFin audio probe: disabled audio copy for HLS; video options unchanged; NO MUTING");
+            }
+        }
         var result = await next();
+        if (!enabled) return;
         try
         {
             logger.LogInformation("CleanFin playback: controller={Controller} action={Action} user={UserId} item={ItemId} source={SourceId} status={Status}", controller, action, userId, itemId, sourceId, (result.Result as ObjectResult)?.StatusCode ?? context.HttpContext.Response.StatusCode);
