@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.7.6",
+        "changelog": "Independent recognition windows and timestamp matching diagnostics",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.6/CleanFin_0.0.7.6.zip",
+        "checksum": "a3f4d328e5e75a871dd0ea55d6f3eace",
+        "timestamp": "2026-12-05T23:13:06.371879+00:00"
+      },
+      {
         "version": "0.0.7.5",
         "changelog": "Explicit audio-only extraction and honest refinement results",
         "targetAbi": "12.0.0.0",
