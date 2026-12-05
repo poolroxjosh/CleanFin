@@ -3,6 +3,9 @@ namespace Jellyfin.Plugin.CleanFin;
 public sealed class PluginConfiguration : BasePluginConfiguration
 {
     public bool DiagnosticsEnabled { get; set; }
+    public bool UseLocalRecord { get; set; }
+    public int PaddingBeforeMs { get; set; } = 100;
+    public int PaddingAfterMs { get; set; } = 100;
     public bool MuteEnabled { get; set; }
     public string MuteIntervals { get; set; } = "10-15,30-35,50-55";
     public bool AudioProbeEnabled { get; set; }

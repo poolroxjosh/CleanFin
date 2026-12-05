@@ -50,7 +50,21 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
         {
             logger.LogInformation("CleanFin probe decision: action={Action} enabled={Enabled} userValid={UserValid} itemValid={ItemValid} userMatch={UserMatch} itemMatch={ItemMatch} arguments={Arguments}", action, config?.AudioProbeEnabled, userValid, itemValid, userMatch, itemMatch, string.Join(",", context.ActionArguments.Keys));
         }
-        if (config?.AudioProbeEnabled == true && userMatch && itemMatch && (negotiation || hls))
+        string? recordIntervals = null;
+        if (config?.UseLocalRecord == true && config.AudioProbeEnabled && config.MuteEnabled && userMatch && itemMatch && (negotiation || hls))
+        {
+            try
+            {
+                var record = RecordEngine.Load(targetItem);
+                recordIntervals = RecordEngine.Intervals(record,config.PaddingBeforeMs,config.PaddingAfterMs);
+                if (hls && (!Guid.TryParse(sourceId,out var source) || source != record.MediaSourceId ||
+                    !context.ActionArguments.TryGetValue("audioStreamIndex",out var index) || !int.TryParse(index?.ToString(),out var track) || track != record.AudioStreamIndex))
+                    throw new FormatException("Explicit matching media source and audio track required.");
+            }
+            catch (Exception ex) { logger.LogWarning("CleanFin local record rejected: {Reason}",ex.GetType().Name); context.Result = new StatusCodeResult(409); return; }
+        }
+        var hasEvents = recordIntervals is null || recordIntervals.Length > 0;
+        if (config?.AudioProbeEnabled == true && userMatch && itemMatch && hasEvents && (negotiation || hls))
         {
             // Optional MVC parameters may be absent from ActionArguments even when declared.
             var parameters = context.ActionDescriptor.Parameters;
@@ -68,13 +82,13 @@ public sealed class PlaybackDiagnosticsFilter(ILogger<PlaybackDiagnosticsFilter>
             logger.LogInformation("CleanFin audio probe result: audioArgument={AudioArgument} directPlayArgument={DirectArgument}; declaredParameters={Parameters}", audioChanged, directChanged, string.Join(",", parameters.Select(p => p.Name)));
         }
         string? muteFilter = null;
-        if (config?.MuteEnabled == true && config.AudioProbeEnabled && userMatch && itemMatch && hls)
+        if (config?.MuteEnabled == true && config.AudioProbeEnabled && userMatch && itemMatch && hasEvents && hls)
         {
             try
             {
                 if (!MuteTranscodeProxy.Registered) throw new InvalidOperationException("Transcode service was not available for decoration.");
                 if (context.ActionArguments.TryGetValue("params", out var packed) && !string.IsNullOrEmpty(packed?.ToString())) throw new InvalidOperationException("Packed parameters are unsupported.");
-                muteFilter = MuteTranscodeProxy.BuildFilter(config.MuteIntervals);
+                muteFilter = MuteTranscodeProxy.BuildFilter(recordIntervals ?? config.MuteIntervals);
                 if (!context.ActionArguments.TryGetValue("playSessionId", out var session) || string.IsNullOrWhiteSpace(session?.ToString())) throw new InvalidOperationException("Missing playback session.");
                 var original = session!.ToString()!;
                 var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(userId + "|" + itemId + "|" + muteFilter))).ToLowerInvariant()[..24];
