@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.5.1",
+        "changelog": "Bound media source matching and explicit track diagnostics",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.5.1/CleanFin_0.0.5.1.zip",
+        "checksum": "b5b898658bcc7b147e12eb6c0cc3712d",
+        "timestamp": "2026-12-05T21:51:00.079029+00:00"
+      },
+      {
         "version": "0.0.5.0",
         "changelog": "Local versioned records and padding",
         "targetAbi": "12.0.0.0",
