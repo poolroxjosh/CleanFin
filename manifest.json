@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.2.1",
+        "changelog": "Authenticated identity and request diagnostics",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.2.1/CleanFin_0.0.2.1.zip",
+        "checksum": "47301a5b8a4b5488604e6746eb62b8cf",
+        "timestamp": "2026-12-05T05:59:37.665849+00:00"
+      },
+      {
         "version": "0.0.2.0",
         "changelog": "Playback interception diagnostics",
         "targetAbi": "12.0.0.0",
