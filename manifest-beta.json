@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.9.1",
+        "changelog": "Integrated profanity detection, draggable waveform editing, and a redesigned review workspace",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.9.1-beta.1/CleanFin_0.0.9.1-beta.1.zip",
+        "checksum": "92a338e676b1eacd833ac7cdaa95c54c",
+        "timestamp": "2026-12-06T05:04:27.955062+00:00"
+      },
+      {
         "version": "0.0.9.0",
         "changelog": "Metadata providers, edition and track verification, event editing, and filtered playback",
         "targetAbi": "12.0.0.0",
