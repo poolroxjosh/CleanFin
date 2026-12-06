@@ -117,14 +117,14 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
     {
         if(model=="alignment.en"){
             var context=new EngineContext(AlignmentRoot);
-            var assembly=context.LoadFromAssemblyPath(Path.Combine(AlignmentRoot,"CleanFin.Alignment.dll"));
-            return (IDisposable)Activator.CreateInstance(assembly.GetType("CleanFin.Alignment.Engine",true)!,ModelPath(model),AlignmentRoot)!;
+            var alignmentAssembly=context.LoadFromAssemblyPath(Path.Combine(AlignmentRoot,"CleanFin.Alignment.dll"));
+            return (IDisposable)Activator.CreateInstance(alignmentAssembly.GetType("CleanFin.Alignment.Engine",true)!,ModelPath(model),AlignmentRoot)!;
         }
         var root=PrepareRuntime();
         logger.LogInformation("CleanFin optional runtime: {OS} {Arch}; AVX2={Avx}; files={Files}",RuntimeInformation.OSDescription,RuntimeInformation.ProcessArchitecture,System.Runtime.Intrinsics.X86.Avx2.IsSupported,string.Join(",",Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories).Select(p=>Path.GetRelativePath(root,p))));
         engineContext??=new EngineContext(root);
-        var assembly=engineContext.LoadFromAssemblyPath(Path.Combine(root,"CleanFin.SpeechEngine.dll"));
-        return (IDisposable)Activator.CreateInstance(assembly.GetType("CleanFin.SpeechEngine.Engine",true)!,ModelPath(model),root)!;
+        var whisperAssembly=engineContext.LoadFromAssemblyPath(Path.Combine(root,"CleanFin.SpeechEngine.dll"));
+        return (IDisposable)Activator.CreateInstance(whisperAssembly.GetType("CleanFin.SpeechEngine.Engine",true)!,ModelPath(model),root)!;
     }
     [HttpPost("test/{model}")]
     public async Task<IActionResult> Test(string model,CancellationToken ct)
