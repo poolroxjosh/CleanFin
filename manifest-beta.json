@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.10.1",
+        "changelog": "Literal words in movie records, separate user-facing labels, and improved Jellyfin web settings access",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.10.1-beta.1/CleanFin_0.0.10.1-beta.1.zip",
+        "checksum": "3607a71a3d137586f486756821dff099",
+        "timestamp": "2026-12-06T20:00:33.283928+00:00"
+      },
+      {
         "version": "0.0.10.0",
         "changelog": "Reliable record saves, automatic catalog sync, and per-account web filtering preferences",
         "targetAbi": "12.0.0.0",
