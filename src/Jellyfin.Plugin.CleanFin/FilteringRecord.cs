@@ -58,7 +58,16 @@ public static class RecordEngine
         if (r.ItemId != item) throw new FormatException("Record item mismatch.");
         return r;
     }
-    public static void Save(FilteringRecord r, bool scanned = false)
+    private static readonly object WriteLock=new();
+    public static bool TryReplace(FilteringRecord r,string original)
+    {
+        lock(WriteLock){if(JsonSerializer.Serialize(Load(r.ItemId),Json)!=original)return false;Save(r,true);return true;}
+    }
+    public static void Save(FilteringRecord r,bool scanned=false)
+    {
+        lock(WriteLock) SaveCore(r,scanned);
+    }
+    private static void SaveCore(FilteringRecord r, bool scanned)
     {
         Validate(r);
         // Manual records never assert complete dictionary coverage.

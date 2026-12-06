@@ -52,7 +52,10 @@ public sealed class Engine : IDisposable
         await foreach(var segment in processor.ProcessAsync(audio,ct))
         {
             var word=Regex.Replace(segment.Text.Trim().ToLowerInvariant(),@"^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$","");
-            words.Add((word,(long)segment.Start.TotalMilliseconds,(long)segment.End.TotalMilliseconds));
+            // Only accept single lexical words as precise estimates; never invent sub-word timings.
+            if(Regex.IsMatch(word,@"^[\p{L}\p{N}]+$"))
+                words.Add((word,(long)segment.Start.TotalMilliseconds,(long)segment.End.TotalMilliseconds));
+            else words.Add(("",(long)segment.Start.TotalMilliseconds,(long)segment.End.TotalMilliseconds));
         }
         return words;
     }
