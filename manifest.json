@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.7.9",
+        "changelog": "CTC vocabulary validation and per-word alignment diagnostics",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.9/CleanFin_0.0.7.9.zip",
+        "checksum": "01db4786b64fda579081e7ac71ac0dbd",
+        "timestamp": "2026-12-06T01:50:06.002956+00:00"
+      },
+      {
         "version": "0.0.7.8",
         "changelog": "Optional experimental CTC forced alignment",
         "targetAbi": "12.0.0.0",
