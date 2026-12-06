@@ -24,10 +24,12 @@ Each new installable build needs a higher four-part version in the project and a
 
 Enable catalogs and automatic downloads under **Settings → Metadata providers**. Jellyfin runs **Sync CleanFin metadata** at startup and daily by default. You can also run it from **Dashboard → Scheduled Tasks**. Automatic matching uses shared title IDs, the exact runtime, and an unambiguous edition and audio language. The [provider format](database/README.md) explains how to name editions and publish records. The official provider points to `poolroxjosh/CleanFin-Database`. The included starter catalog has no records.
 
-Use **Settings → Word appearance** to customize the labels in users’ settings menus. The admin editor and exported records show the literal words. Word-family choices cover the variants in the dictionary.
+Use **Settings → Word appearance** to customize labels in the user menu. The admin editor and exported records show the literal words. The same dictionary groups related words in preferences, recognizes supported variants in subtitle scans, and matches recorded events during playback.
 
-In Jellyfin web, open **Settings → CleanFin – User Settings** or use the shortcut in the Modern layout’s avatar menu. Enable content filtering, choose your words, and save your preferences. Use **Watch with CleanFin** there to search for a title and start playback with those preferences. The choices are saved on the server for each account.
+In Jellyfin Web, open **Settings → CleanFin** or select **CleanFin** from the Modern layout’s avatar menu. Enable content filtering and choose word groups or individual variants. Changes save automatically.
 
 ## Playback scope
 
-Filtered playback is available in the CleanFin web player. Jellyfin’s normal Play button, other clients, and resume state use Jellyfin’s regular playback. Admin-enforced word rules are planned. The filtered player delivers a separate H.264/AAC stereo MP4 with no subtitle or alternate audio tracks. FFmpeg prepares the complete copy before playback, at up to 1080p. Only one CleanFin render runs at a time, and the server retains up to two completed renders for up to four hours of playback access. CleanFin grants the browser temporary access to the prepared video. Source media is read in place.
+Play a video from the Jellyfin Web library as usual. CleanFin uses the selected video version and audio track, then streams selected mutes and skips as HLS segments. A verified record with no events selected by your preferences plays normally. When CleanFin cannot apply filtering, **Go back** cancels the request and **Watch anyway** allows unfiltered playback for that attempt.
+
+Filtered HLS uses H.264/AAC stereo at up to 1080p and omits subtitles. Skips shorten the playback timeline. If you resume a title after changing its skips or switching back to unfiltered playback, the position may shift. This beta integrates with Jellyfin Web. Native clients use their own playback flows. Admin-enforced parental restrictions are planned.

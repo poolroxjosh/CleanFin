@@ -15,7 +15,9 @@ public static class SubtitleScanner
         var matches=Timing.Matches(text);
         if(matches.Count==0) throw new FormatException("No valid SRT cues.");
         var events=new List<FilterEvent>();
-        var patterns=words.Select(w=>(Word:w,Pattern:new Regex(@"(?<![\p{L}\p{N}])"+Regex.Escape(w).Replace("-",@"\s+")+@"(?![\p{L}\p{N}])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))).ToArray();
+        var terms = words.ToHashSet(StringComparer.Ordinal);
+        if (terms.Count == 0) return events;
+        var pattern = WordDictionary.Matcher(terms);
         for(var i=0;i<matches.Count;i++)
         {
             var m=matches[i];
@@ -24,7 +26,10 @@ public static class SubtitleScanner
             var tail=text[(m.Index+m.Length)..(i+1<matches.Count?matches[i+1].Index:text.Length)].TrimStart('\r','\n');
             var cue=Regex.Split(tail,@"\r?\n\s*\r?\n",RegexOptions.None,TimeSpan.FromSeconds(2))[0];
             cue=System.Net.WebUtility.HtmlDecode(Regex.Replace(cue,@"<[^>]*>|\{[^}]*\}",""));
-            foreach(var p in patterns) if(p.Pattern.IsMatch(cue)) events.Add(new FilterEvent{StartMs=start,EndMs=end,ContentId="language.en."+p.Word,CueText=cue,TimingSource="subtitle",TimingPrecision="cue"});
+            foreach (var word in pattern.Matches(cue).Select(match => WordDictionary.Normalize(match.Value)).Distinct(StringComparer.Ordinal))
+                if (terms.Contains(word))
+                    events.Add(new FilterEvent { StartMs = start, EndMs = end, ContentId = "language.en." + word,
+                        CueText = cue, TimingSource = "subtitle", TimingPrecision = "cue" });
             if(events.Count>1000) throw new FormatException("Too many events for this experimental release.");
         }
         return events;

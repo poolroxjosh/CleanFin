@@ -1,4 +1,4 @@
-name: 0.0.10.1 Build and publish
+name: 0.0.11.0 Build and publish
 run-name: ${{ github.workflow }} · ${{ github.head_ref || github.ref_name }}
 on:
   pull_request:
@@ -158,7 +158,7 @@ jobs:
           fi
           gh release create "$CLEANFIN_TAG" "artifacts/$CLEANFIN_ZIP" artifacts/alignment-linux-x64.zip \
             --target "$GITHUB_SHA" --title "${CLEANFIN_TAG#v} CleanFin" \
-            --notes "Literal words in movie records, separate user-facing labels, and improved Jellyfin web settings access." "${channel_args[@]}"
+            --notes "Filtered video through Jellyfin Web playback and automatically saved word preferences." "${channel_args[@]}"
       - name: Update the channel catalog
         run: |
           python3 - <<'PY'
@@ -183,7 +183,7 @@ jobs:
               "category": "General",
               "versions": [{
                   "version": version,
-                  "changelog": "Literal words in movie records, separate user-facing labels, and improved Jellyfin web settings access",
+                  "changelog": "Filtered video through Jellyfin Web playback and automatically saved word preferences",
                   "targetAbi": "12.0.0.0",
                   "sourceUrl": f"{release_url}/{tag}/{asset.name}",
                   "checksum": hashlib.md5(asset.read_bytes()).hexdigest(),

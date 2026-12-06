@@ -21,7 +21,7 @@ internal sealed record RenderPlan((long Start, long End)[] Keep, (long Start, lo
         if (cursor < end) keep.Add((cursor, end));
         if (keep.Count == 0) throw new FormatException("These skips remove the entire playback range.");
         // Sub-frame islands can have audio with no video frame to synchronize against.
-        if (keep.Any(r => r.End - r.Start < 100))
+        if (skips.Count != 0 && keep.Any(r => r.End - r.Start < 100))
             throw new FormatException("Combine skips that leave less than 100 ms of video between them or at either end.");
         if (keep.Count > 101)
             throw new FormatException("Filtered playback supports up to 100 separated skips.");
@@ -45,7 +45,7 @@ internal sealed record RenderPlan((long Start, long End)[] Keep, (long Start, lo
         return merged;
     }
 
-    internal ProcessStartInfo Command(string encoder, MediaSelection source, string output, long start, bool preview)
+    internal ProcessStartInfo Command(string encoder, MediaSelection source, string output, long start, bool preview, bool transportStream = false)
     {
         var info = new ProcessStartInfo(encoder)
         {
@@ -88,7 +88,10 @@ internal sealed record RenderPlan((long Start, long End)[] Keep, (long Start, lo
         Add("-nostdin", "-hide_banner", "-v", "error", "-xerror", "-progress", "pipe:1", "-ss", Seconds(start), "-i", source.Path,
             "-filter_complex_threads", "2", "-filter_complex", string.Join(";", graph), "-map", videoOutput, "-map", audioOutput,
             "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn", "-fps_mode", "vfr", "-enc_time_base:v", "1:1000", "-c:v", "libx264",
-            "-threads", "2", "-preset", "veryfast", "-crf", "22", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-y", output);
+            "-threads", "2", "-preset", "veryfast", "-crf", "22", "-c:a", "aac", "-b:a", "160k");
+        if (transportStream) Add("-maxrate", "6000k", "-bufsize", "12000k", "-f", "mpegts", "-muxdelay", "0");
+        else Add("-movflags", "+faststart");
+        Add("-y", output);
         return info;
     }
 

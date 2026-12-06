@@ -92,6 +92,26 @@ try
         "Export JSON contains the actual word.");
     Require(WordPreferences.RestoreRecordedWord(oldLabel with { Label = "x***z" }) is { Label: "x***z", Word: null },
         "Legacy annotations with no recoverable dictionary match must not be guessed.");
+    var variants = WordPreferences.AsVariants(new(true, ["fuck", "asshole"]));
+    Require(variants.DisabledWords.Contains("motherfucker") && variants.DisabledWords.Contains("asshole")
+        && !variants.DisabledWords.Contains("jackass"), "Retain existing account choices when adding individual variants.");
+    Require(WordDictionary.Group("asshole") == "ass"
+        && WordPreferences.Includes(new(true, ["fuck"], 1), new(0, 100, "mute", "language", Word: "fucking"))
+        && !WordPreferences.Includes(new(true, ["fuck"], 1), new(0, 100, "mute", "language", Word: "fuck")),
+        "Parents group related words and a variant choice applies only to that word.");
+    var scanned = SubtitleScanner.Scan("1\n00:00:00,100 --> 00:00:01,100\nMother-fucking jackass, damnit. Class, passage.\n", RecordEngine.Words);
+    Require(scanned.Select(e => e.ContentId).ToHashSet().SetEquals(
+        ["language.en.motherfucking", "language.en.jackass", "language.en.damnit"]),
+        "Scan compound, inflected, and alternate spellings on word boundaries.");
+
+    var split = FilteredStream.Split(RenderPlan.Create([new(6001, 6410, "skip", "violence")], 0, 8000));
+    Require(split[0].Start == 0 && split[1].End == 6001 && split[2].Start == 6410
+        && split.All(range => range.End - range.Start is >= 100 and <= 6000),
+        "HLS segments exclude skips without leaving a tiny tail.");
+    var stream = new FilteredStream.Session("test", Guid.Empty, Guid.Empty, media, split, [], DateTimeOffset.UtcNow);
+    Require(FilteredStream.Playlist(stream).Contains("#EXTINF:3,", StringComparison.Ordinal)
+        && FilteredStream.Playlist(stream).Contains("#EXT-X-DISCONTINUITY", StringComparison.Ordinal),
+        "The HLS manifest declares durations and independent timestamp resets.");
     Console.WriteLine("Passed record matching, catalog edition selection, word preferences, and decoded filtered playback.");
 }
 finally

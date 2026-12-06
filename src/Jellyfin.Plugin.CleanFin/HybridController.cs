@@ -234,16 +234,21 @@ public sealed class HybridController(MediaSelections selections, IMediaEncoder e
                         var term=e.ContentId["language.en.".Length..];
                         var cueStart=e.OriginalCueStartMs??e.StartMs;
                         var cueEnd=e.OriginalCueEndMs??e.EndMs;
-                        var parts=term.Split('-');
-                        var hits=new List<(long Start,long End)>();
-                        for(int k=0;k+parts.Length<=words.Count;k++)
+                        var hits = new List<(long Start, long End)>();
+                        for (var startIndex = 0; startIndex < words.Count; startIndex++)
                         {
-                            if(!parts.Select((p,j)=>words[k+j].Text==p).All(x=>x))continue;
-                            var first=words[k];var last=words[k+parts.Length-1];
-                            if(last.End<=first.Start || last.End-first.Start>1500*parts.Length)continue;
-                            if(Enumerable.Range(k,parts.Length-1).Any(j=>words[j+1].Start-words[j].End>500 || words[j+1].Start<words[j].Start))continue;
-                            if(first.Start<cueStart-350 || last.End>cueEnd+350 || first.Start>=cueEnd || last.End<=cueStart)continue;
-                            hits.Add((first.Start,last.End));
+                            var first = words[startIndex];
+                            if (first.Start < cueStart - 350 || first.Start >= cueEnd) continue;
+                            for (var endIndex = startIndex; endIndex < words.Count && endIndex - startIndex < 4; endIndex++)
+                            {
+                                var last = words[endIndex];
+                                if (last.End > cueEnd + 350 || last.End - first.Start > 1500 * (endIndex - startIndex + 1)
+                                    || endIndex > startIndex && (last.Start - words[endIndex - 1].End > 500 || last.Start < words[endIndex - 1].Start))
+                                    break;
+                                var phrase = string.Join(' ', words.Skip(startIndex).Take(endIndex - startIndex + 1).Select(word => word.Text));
+                                if (last.End > cueStart && WordDictionary.Normalize(phrase) == term)
+                                    hits.Add((first.Start, last.End));
+                            }
                         }
                         // Avoid narrowing repeated or ambiguous occurrences.
                         if(hits.Count!=1)

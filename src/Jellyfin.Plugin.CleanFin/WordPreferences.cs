@@ -9,25 +9,11 @@ public sealed class WordDisplayLabel
     public string Label { get; set; } = "";
 }
 
-public sealed record UserFilterPreferences(bool Enabled, string[] DisabledWords);
+public sealed record UserFilterPreferences(bool Enabled, string[] DisabledWords, int VariantVersion = 0);
 
 internal static class WordPreferences
 {
-    internal static readonly IReadOnlyDictionary<string, string> Families = RecordEngine.Words.ToDictionary(
-        word => word, word => word switch
-        {
-            "fucking" or "fucked" or "fucker" or "fuckin" or "fucks" or "fuckers"
-                or "motherfucker" or "motherfucking" or "motherfuckers" or "motherfuckin" => "fuck",
-            "bullshit" or "shitty" or "shits" or "shitting" or "bullshitting" => "shit",
-            "assholes" => "asshole",
-            "bastards" => "bastard",
-            "dicks" => "dick",
-            "dammit" => "damn",
-            "goddammit" => "goddamn",
-            "bitches" => "bitch",
-            _ => word
-        }, StringComparer.Ordinal);
-
+    internal static IReadOnlyDictionary<string, string> Families => WordDictionary.Families;
     internal static readonly string[] Words = Families.Values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
     private static readonly ILookup<string, string> MaskedWords = Families.Keys
         .ToLookup(Mask, StringComparer.OrdinalIgnoreCase);
@@ -35,7 +21,7 @@ internal static class WordPreferences
     private static readonly Regex WordPattern = new(
         @"(?<![a-z0-9*])(?:" + string.Join('|', Families.Keys.Concat(MaskedWords.Select(group => group.Key))
             .Distinct(StringComparer.Ordinal).OrderByDescending(word => word.Length)
-            .Select(word => Regex.Escape(word).Replace("-", "[- ]"))) + @")(?![a-z0-9*])",
+            .Select(WordDictionary.Pattern)) + @")(?![a-z0-9*])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static string PathFor(Guid user) => Path.Combine(Plugin.Instance!.RecordDirectory, "preferences", user.ToString("N") + ".json");
@@ -43,25 +29,28 @@ internal static class WordPreferences
     internal static string Mask(string word) => string.Join('-', word.Split('-')
         .Select(part => part.Length > 2 ? part[0] + new string('*', part.Length - 2) + part[^1] : part));
 
-    internal sealed record DisplayWord(string Id, string Word, string Label, string DefaultLabel);
+    internal sealed record DisplayWord(string Id, string Word, string Label, string DefaultLabel, string Family, string Group);
 
     internal static DisplayWord[] DisplayWords()
     {
         var labels = (Plugin.Instance?.Configuration.WordDisplayLabels ?? [])
-            .Where(label => label is not null && Words.Contains(label.Word, StringComparer.Ordinal)
+            .Where(label => label is not null && Families.ContainsKey(label.Word)
                 && !string.IsNullOrWhiteSpace(label.Label) && label.Label.Length <= 40)
             .ToLookup(label => label.Word, StringComparer.Ordinal);
-        return Words.Select(id =>
+        return Families.Keys.Order(StringComparer.Ordinal).Select(id =>
         {
-            var defaultLabel = Mask(id).Replace('-', ' ');
-            return new DisplayWord(id, id.Replace('-', ' '), labels[id].LastOrDefault()?.Label.Trim() ?? defaultLabel, defaultLabel);
+            var group = WordDictionary.Group(Families[id]);
+            var existingDefault = Mask(id);
+            var defaultLabel = (id != group && MaskedWords[existingDefault].Count() > 1
+                ? id[0] + "*" + id[2..] : existingDefault).Replace('-', ' ');
+            return new DisplayWord(id, id.Replace('-', ' '), labels[id].LastOrDefault()?.Label.Trim() ?? defaultLabel, defaultLabel, Families[id], group);
         }).ToArray();
     }
 
     private static IEnumerable<string> MatchingWords(string text)
     {
-        var key = text.ToLowerInvariant().Replace(' ', '-');
-        return Families.ContainsKey(key) ? [key] : MaskedWords[key];
+        var key = WordDictionary.Normalize(text);
+        return Families.ContainsKey(key) ? [key] : MaskedWords[text.ToLowerInvariant().Replace(' ', '-')];
     }
 
     internal static FilterRange RestoreRecordedWord(FilterRange range)
@@ -92,19 +81,22 @@ internal static class WordPreferences
     {
         try
         {
-            return JsonSerializer.Deserialize<UserFilterPreferences>(File.ReadAllText(PathFor(user)), RecordEngine.Json)
+            var preferences = JsonSerializer.Deserialize<UserFilterPreferences>(File.ReadAllText(PathFor(user)), RecordEngine.Json)
                 ?? throw new IOException("CleanFin preferences file was empty.");
+            return AsVariants(preferences);
         }
-        catch (FileNotFoundException) { return new(false, []); }
-        catch (DirectoryNotFoundException) { return new(false, []); }
+        catch (FileNotFoundException) { return new(false, [], 1); }
+        catch (DirectoryNotFoundException) { return new(false, [], 1); }
     }
 
     internal static void Write(Guid user, UserFilterPreferences preferences)
     {
-        if (preferences.DisabledWords is null || preferences.DisabledWords.Length > Words.Length
-            || preferences.DisabledWords.Any(word => !Words.Contains(word, StringComparer.Ordinal)))
+        if (preferences.DisabledWords is null || preferences.DisabledWords.Length > Families.Count
+            || preferences.VariantVersion is < 0 or > 1
+            || preferences.DisabledWords.Any(word => word is null || !Families.ContainsKey(word)))
             throw new FormatException("Choose words from the CleanFin dictionary.");
 
+        preferences = AsVariants(preferences);
         var path = PathFor(user);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -119,6 +111,17 @@ internal static class WordPreferences
         finally { File.Delete(temporary); }
     }
 
+    internal static UserFilterPreferences AsVariants(UserFilterPreferences preferences)
+    {
+        if (preferences.VariantVersion == 1) return preferences;
+        return preferences with
+        {
+            DisabledWords = Families.Where(entry => preferences.DisabledWords.Contains(entry.Value, StringComparer.Ordinal))
+                .Select(entry => entry.Key).ToArray(),
+            VariantVersion = 1
+        };
+    }
+
     internal static bool IsLanguage(string category) => category.Equals("language", StringComparison.Ordinal)
         || category.StartsWith("language.", StringComparison.Ordinal);
 
@@ -126,12 +129,15 @@ internal static class WordPreferences
     {
         if (!preferences.Enabled) return false;
         if (!IsLanguage(range.Category)) return true;
-        if (range.Word is { } word) return !preferences.DisabledWords.Contains(Families[word], StringComparer.Ordinal);
-        if (range.WordFamily is { } family) return !preferences.DisabledWords.Contains(family, StringComparer.Ordinal);
-        if (range.Label is null) return true;
+        preferences = AsVariants(preferences);
+        bool IsEnabled(string word) => !preferences.DisabledWords.Contains(word, StringComparer.Ordinal);
+        if (range.Word is { } word) return IsEnabled(word);
 
-        var matches = WordPattern.Matches(range.Label).SelectMany(match => MatchingWords(match.Value))
-            .Select(word => Families[word]).Distinct(StringComparer.Ordinal).ToArray();
-        return matches.Length == 0 || matches.Any(word => !preferences.DisabledWords.Contains(word, StringComparer.Ordinal));
+        var candidates = range.Label is null ? [] : WordPattern.Matches(range.Label)
+            .SelectMany(match => MatchingWords(match.Value))
+            .Where(word => range.WordFamily is null || Families[word] == range.WordFamily).ToArray();
+        if (candidates.Length == 0 && range.WordFamily is { } family)
+            candidates = Families.Where(entry => entry.Value == family).Select(entry => entry.Key).ToArray();
+        return candidates.Length == 0 || candidates.Any(IsEnabled);
     }
 }

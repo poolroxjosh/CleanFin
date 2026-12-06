@@ -24,6 +24,9 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
         services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, WebSettingsStartupFilter>();
         services.AddScoped<MediaSelections>();
         services.AddSingleton<FilteredPlayback>();
+        services.AddSingleton<FilteredStream>();
+        services.AddScoped<RegularPlaybackFilter>();
+        services.Configure<MvcOptions>(options => options.Filters.AddService<RegularPlaybackFilter>());
         services.Configure<MvcOptions>(options => options.Filters.AddService<PlaybackDiagnosticsFilter>());
     }
 }

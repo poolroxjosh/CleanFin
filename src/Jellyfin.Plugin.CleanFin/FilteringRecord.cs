@@ -27,8 +27,8 @@ public sealed class FilterEvent
 }
 public static class RecordEngine
 {
-    public const int DictionaryVersion = 3;
-    public static readonly string[] Words = ["fuck","fucking","motherfucker","shit","bullshit","damn","hell","bitch","asshole","bastard","goddamn","oh-my-god","fucked","fucker","motherfucking","shitty","dammit","goddammit","bitches","ass","piss","crap","dick","jesus-christ","fuckin","fucks","fuckers","motherfuckers","motherfuckin","shits","shitting","bullshitting","assholes","bastards","dicks"];
+    public const int DictionaryVersion = 4;
+    public static readonly string[] Words = WordDictionary.Families.Keys.ToArray();
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     public static void Validate(FilteringRecord r)
     {

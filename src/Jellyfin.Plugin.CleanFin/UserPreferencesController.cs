@@ -21,7 +21,7 @@ public sealed class UserPreferencesController : ControllerBase
         return new JsonResult(new
         {
             preferences = WordPreferences.Read(user),
-            words = WordPreferences.DisplayWords().Select(word => new { word.Id, word.Label })
+            words = WordPreferences.DisplayWords().Select(word => new { word.Id, word.Label, word.Group })
         }, RecordEngine.Json);
     }
 

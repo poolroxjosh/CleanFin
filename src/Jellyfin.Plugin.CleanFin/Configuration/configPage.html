@@ -299,7 +299,7 @@
         const event = record?.events[eventIndex];
         const previous = node.options.length ? node.value : event?.wordFamily;
         const unchanged = eventIndex !== null && !eventChanged();
-        choices(node, [['', 'Unspecified'], ...words.map(word => [word.id, word.word])]);
+        choices(node, [['', 'Unspecified'], ...words.filter(word => word.id === word.family).map(word => [word.id, word.word])]);
         node.value = previous || '';
         if (unchanged) initialEvent = eventSignature();
 
