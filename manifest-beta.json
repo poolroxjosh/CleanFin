@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.0.11.0",
+        "changelog": "Filtered video through Jellyfin Web playback and automatically saved word preferences",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.11.0-beta.1/CleanFin_0.0.11.0-beta.1.zip",
+        "checksum": "3f02d723f76e2c053d77d74f7b3170ee",
+        "timestamp": "2026-12-06T20:21:39.418032+00:00"
+      },
+      {
         "version": "0.0.10.1",
         "changelog": "Literal words in movie records, separate user-facing labels, and improved Jellyfin web settings access",
         "targetAbi": "12.0.0.0",
