@@ -26,7 +26,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
         return Path.Combine(Plugin.Instance!.RecordDirectory,"models",model=="alignment.en"?"alignment.en.onnx":"ggml-"+model+".bin");
     }
     [HttpGet("models")]
-    public IActionResult ListModels() => Ok(Models.Select(m=>new { id=m, installed=System.IO.File.Exists(ModelPath(m)), bytes=System.IO.File.Exists(ModelPath(m))?new FileInfo(ModelPath(m)).Length:0 }));
+    public IActionResult ListModels() => Ok(Models.Select(m=>new { id=m, installed=System.IO.File.Exists(ModelPath(m))&&(m!="alignment.en"||System.IO.File.Exists(Path.Combine(AlignmentRoot,"vocab.json"))), bytes=System.IO.File.Exists(ModelPath(m))?new FileInfo(ModelPath(m)).Length:0 }));
     [HttpPut("models/{model}")]
     public async Task<IActionResult> Install(string model,CancellationToken ct)
     {
@@ -63,7 +63,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
         if(!await Gate.WaitAsync(0,ct))return Conflict("Model or analysis in use.");
         try{System.IO.File.Delete(ModelPath(model));if(model=="alignment.en"&&Directory.Exists(AlignmentRoot))Directory.Delete(AlignmentRoot,true);return Ok();}finally{Gate.Release();}
     }
-    private static string AlignmentRoot=>Path.Combine(Plugin.Instance!.RecordDirectory,"alignment-runtime-1");
+    private static string AlignmentRoot=>Path.Combine(Plugin.Instance!.RecordDirectory,"alignment-runtime-2");
     private static async Task Download(string url,string path,long max,CancellationToken ct)
     {
         using var response=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,ct);response.EnsureSuccessStatusCode();
@@ -78,7 +78,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
         var stage=AlignmentRoot+"-"+Guid.NewGuid().ToString("N");var zip=stage+".zip";var temp=model+".partial";
         try{
             if(!Directory.Exists(AlignmentRoot)){
-                await Download("https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.8/alignment-linux-x64.zip",zip,200000000,ct);
+                await Download("https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.9/alignment-linux-x64.zip",zip,200000000,ct);
                 System.IO.Compression.ZipFile.ExtractToDirectory(zip,stage);Directory.Move(stage,AlignmentRoot);
             }
             if(!System.IO.File.Exists(model)){await Download("https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/model_quantized.onnx",temp,110000000,ct);System.IO.File.Move(temp,model);}
@@ -225,6 +225,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                     try{await process.WaitForExitAsync(ct);}catch(OperationCanceledException){if(!process.HasExited)process.Kill(true);await process.WaitForExitAsync();throw;}
                     var error=await stderr;if(process.ExitCode!=0){failed++;logger.LogWarning("CleanFin audio extraction failed: {Error}",error);continue;}
                     var relative=alignment?(List<(string Text,long Start,long End)>)align!.Invoke(engine,new object[]{temp,w.Events[0].CueText!,ct})!:await (Task<List<(string Text,long Start,long End)>>)recognize!.Invoke(engine,new object[]{temp,ct})!;
+                    if(alignment)logger.LogInformation("CleanFin alignment diagnostic: {Reason}",engine.GetType().GetProperty("LastDiagnostic")?.GetValue(engine));
                     analyzed++;
                     var words=relative.Select(x=>(x.Text,Start:w.Start+x.Start,End:w.Start+x.End)).Where(x=>x.End>x.Start&&x.End<=w.End&&x.Start>=w.Start).ToList();
                     foreach(var e in w.Events)
