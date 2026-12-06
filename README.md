@@ -9,7 +9,11 @@ CleanFin adds database-driven filtering to Jellyfin 12. An administrator can fin
 | Stable | [main/manifest.json](https://raw.githubusercontent.com/poolroxjosh/CleanFin/main/manifest.json) |
 | Beta | [beta/manifest-beta.json](https://raw.githubusercontent.com/poolroxjosh/CleanFin/beta/manifest-beta.json) |
 
-In Jellyfin 12, open **Dashboard → Plugins → Repositories** and add the URL for your preferred channel. If you're switching channels, disable the other CleanFin repository. Open **Catalog → CleanFin**, select the version, install, and restart Jellyfin. The channels share one plugin ID and install into the same Jellyfin instance as a single plugin.
+1. In Jellyfin 12, open **Dashboard → Plugins → Manage Repositories** and add the URL for your preferred channel. Name the entry **CleanFin Beta** or **CleanFin Stable**.
+2. If you're switching channels, disable the other CleanFin repository entry. Both channels share one plugin ID, so only one version of CleanFin can be active on a server.
+3. Return to **Plugins**, choose **All**, and open **CleanFin**. Select the version under **Install**, confirm, and restart Jellyfin. GitHub prerelease `v0.0.9.0-beta.1` appears in Jellyfin as `0.0.9.0`.
+
+Each new installable build needs a higher four-part version in the project and release workflow. Jellyfin uses that numeric version for updates, and GitHub uses the beta suffix to label prereleases.
 
 ## Use CleanFin
 
