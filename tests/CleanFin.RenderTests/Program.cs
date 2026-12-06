@@ -23,7 +23,7 @@ try
         new(4000, 5000, "mute", "language")
     ];
     var identity = new MediaIdentity("Synthetic media", "123", null, 8000);
-    var media = new MediaSelection(identity, new AudioTrack(1, "eng", "English"), source, 0, "test", 0, default);
+    var media = new MediaSelection(identity, new AudioTrack(7, "eng", "English"), source, 0, "test", 0, default);
     var plan = RenderPlan.Create(events, 0, identity.RuntimeMs);
     Require(plan.DurationMs == 5000 && plan.Keep.Length == 3, "Overlapping skips must be merged.");
     await Run(plan.Command(encoder, media, output, 0, preview: false));

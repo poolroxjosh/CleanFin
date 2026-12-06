@@ -6,7 +6,9 @@ The [portable format](../database/README.md) uses elapsed source milliseconds an
 
 The local library stores one record per Jellyfin item, media source, and audio stream. Each save uses the loaded record's version as a precondition and replaces the file atomically. The binding combines a local path, size, modification time, runtime, and stream identity. Changes to that binding require administrator review before another render. Coverage review is separate from timestamp verification. Export includes only the portable record.
 
-Existing detection and the opt-in HLS mute experiment live under **Optional detection tools**. Legacy scan records can be opened as drafts for the matching item, version, and track. The database workflow only reads local media for an explicit preview or render.
+When the selected track has no saved record, the workspace checks its providers and offers subtitle detection when there is no match. The detection stage stores drafts per video version and audio track. Drafts created by earlier releases can still be opened when their item, source, and audio track match. An administrator can refine word timing with a locally installed model, then inspect the same waveform editor used for imported and manual records. The approved record stays in the local library. Experimental HLS playback controls are available in Settings.
+
+For waveform review, the server extracts bounded mono PCM clips on demand. The browser draws the waveform and can silence the selected samples for a quick audition. The full playback and original/filtered video previews still use the server renderer.
 
 ## Filtered delivery
 

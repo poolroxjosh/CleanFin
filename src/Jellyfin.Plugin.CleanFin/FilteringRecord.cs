@@ -51,34 +51,76 @@ public static class RecordEngine
         if (merged.Count > 100) throw new FormatException("Experimental playback supports at most 100 merged intervals.");
         return string.Join(",",merged.Select(x => (x.Start/1000m).ToString(CultureInfo.InvariantCulture)+"-"+(x.End/1000m).ToString(CultureInfo.InvariantCulture)));
     }
-    public static FilteringRecord Load(Guid item)
+    private static string AnalysisKey(Guid source, int audio, string binding) =>
+        FormattableString.Invariant($"{source:N}-{audio}-{binding}");
+
+    private static string PathFor(Guid item, string? binding) => binding is null
+        ? Path.Combine(Plugin.Instance!.RecordDirectory, item.ToString("N") + ".json")
+        : Path.Combine(Plugin.Instance!.RecordDirectory, "analysis", item.ToString("N") + "-" + binding + ".json");
+
+    public static FilteringRecord Load(Guid item) => Read(item, null);
+
+    internal static FilteringRecord? LoadAnalysis(Guid item, Guid source, int audio, string binding)
     {
-        var path = Path.Combine(Plugin.Instance!.RecordDirectory,item.ToString("N")+".json");
-        var r = JsonSerializer.Deserialize<FilteringRecord>(File.ReadAllText(path),Json) ?? throw new FormatException("Empty record.");
+        try
+        {
+            var key = AnalysisKey(source, audio, binding);
+            var result = File.Exists(PathFor(item, key)) ? Read(item, key) : Load(item);
+            return result.MediaSourceId == source && result.AudioStreamIndex == audio ? result : null;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
+    }
+
+    private static FilteringRecord Read(Guid item, string? binding)
+    {
+        var r = JsonSerializer.Deserialize<FilteringRecord>(File.ReadAllText(PathFor(item, binding)), Json)
+            ?? throw new FormatException("Empty record.");
         Validate(r);
         if (r.ItemId != item) throw new FormatException("Record item mismatch.");
         return r;
     }
-    private static readonly object WriteLock=new();
-    public static bool TryReplace(FilteringRecord r,string original)
+
+    private static readonly object WriteLock = new();
+
+    internal static void SaveAnalysis(FilteringRecord r, string binding)
     {
-        lock(WriteLock){if(JsonSerializer.Serialize(Load(r.ItemId),Json)!=original)return false;Save(r,true);return true;}
+        lock (WriteLock)
+        {
+            var current = LoadAnalysis(r.ItemId, r.MediaSourceId, r.AudioStreamIndex, binding);
+            r.RecordRevision = current is null ? 1 : checked(current.RecordRevision + 1);
+            SaveCore(r, scanned: true, binding);
+        }
     }
-    public static void Save(FilteringRecord r,bool scanned=false)
+
+    public static bool TryReplace(FilteringRecord r, string original, string? binding = null)
     {
-        lock(WriteLock) SaveCore(r,scanned);
+        lock (WriteLock)
+        {
+            var current = binding is null ? Load(r.ItemId) : LoadAnalysis(r.ItemId, r.MediaSourceId, r.AudioStreamIndex, binding);
+            if (current is null || JsonSerializer.Serialize(current, Json) != original) return false;
+            SaveCore(r, scanned: true, binding);
+            return true;
+        }
     }
-    private static void SaveCore(FilteringRecord r, bool scanned)
+
+    public static void Save(FilteringRecord r, bool scanned = false)
+    {
+        lock (WriteLock) SaveCore(r, scanned, null);
+    }
+
+    private static void SaveCore(FilteringRecord r, bool scanned, string? binding)
     {
         Validate(r);
-        // Manual records never assert complete dictionary coverage.
-        r.ReviewStatus = r.Events.Count>0 && r.Events.All(e=>e.TimingPrecision=="manual") ? "events-reviewed" : "unreviewed";
+        r.ReviewStatus = r.Events.Count > 0 && r.Events.All(e => e.TimingPrecision == "manual") ? "events-reviewed" : "unreviewed";
         if (!scanned) r.AnalyzerVersion = "manual";
-        var dir = Plugin.Instance!.RecordDirectory;
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir,r.ItemId.ToString("N")+".json");
-        var temp = path+"."+Guid.NewGuid().ToString("N")+".tmp";
-        try { File.WriteAllText(temp,JsonSerializer.Serialize(r,Json)); File.Move(temp,path,true); }
-        finally { if(File.Exists(temp)) File.Delete(temp); }
+        var path = PathFor(r.ItemId, binding is null ? null : AnalysisKey(r.MediaSourceId, r.AudioStreamIndex, binding));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(r, Json));
+            File.Move(temp, path, true);
+        }
+        finally { File.Delete(temp); }
     }
 }

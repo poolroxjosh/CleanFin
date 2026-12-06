@@ -6,7 +6,7 @@ on:
     paths-ignore: [manifest.json, manifest-beta.json, README.md, 'docs/**']
   workflow_dispatch:
 env:
-  CLEANFIN_VERSION: 0.0.9.0
+  CLEANFIN_VERSION: 0.0.9.1
   CLEANFIN_BETA_REVISION: 1
 concurrency:
   group: cleanfin-${{ github.ref }}
@@ -108,7 +108,7 @@ jobs:
           fi
           gh release create "$CLEANFIN_TAG" "artifacts/$CLEANFIN_ZIP" artifacts/alignment-linux-x64.zip \
             --target "$GITHUB_SHA" --title "CleanFin $CLEANFIN_TAG" \
-            --notes "Database records, manual review and server-rendered mute and skip playback in CleanFin." "${channel_args[@]}"
+            --notes "Unified detection and review, draggable waveform editing, and clearer controls." "${channel_args[@]}"
       - name: Update the channel catalog
         run: |
           python3 - <<'PY'
@@ -133,7 +133,7 @@ jobs:
               "category": "General",
               "versions": [{
                   "version": version,
-                  "changelog": "Metadata providers, edition and track verification, event editing, and filtered playback",
+                  "changelog": "Integrated profanity detection, draggable waveform editing, and a redesigned review workspace",
                   "targetAbi": "12.0.0.0",
                   "sourceUrl": f"{release_url}/{tag}/{asset.name}",
                   "checksum": hashlib.md5(asset.read_bytes()).hexdigest(),

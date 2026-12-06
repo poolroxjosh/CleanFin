@@ -55,8 +55,8 @@ internal sealed record RenderPlan((long Start, long End)[] Keep, (long Start, lo
         var width = preview ? 960 : 1920;
         var height = preview ? 540 : 1080;
         var graph = new List<string>();
-        var video = $"[0:{source.VideoIndex}]scale=w='min({width},iw)':h='min({height},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p";
-        var audio = $"[0:{source.Track.Index}]aformat=sample_rates=48000:channel_layouts=stereo";
+        var video = $"[0:V:0]scale=w='min({width},iw)':h='min({height},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p";
+        var audio = $"[0:a:{source.AudioOrdinal}]aformat=sample_rates=48000:channel_layouts=stereo";
         foreach (var chunk in Mutes.Chunk(50))
         {
             var conditions = chunk.Select(r => $"gte(t,{Seconds(r.Start)})*lt(t,{Seconds(r.End)})");

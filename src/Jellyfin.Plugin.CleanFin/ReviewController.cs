@@ -11,9 +11,55 @@ namespace Jellyfin.Plugin.CleanFin;
 [ApiController]
 [Authorize(Policy="RequiresElevation")]
 [Route("CleanFin/Review")]
-public sealed class ReviewController(ILibraryManager library, IMediaEncoder encoder):ControllerBase
+public sealed class ReviewController(ILibraryManager library, IMediaEncoder encoder, MediaSelections selections):ControllerBase
 {
     private static readonly SemaphoreSlim PreviewGate=new(1);
+    [HttpGet("{item:guid}/{source:guid}/{audio:int}/clip")]
+    public async Task<IActionResult> Clip(Guid item, Guid source, int audio, long startMs, long endMs, CancellationToken ct)
+    {
+        if (!await PreviewGate.WaitAsync(TimeSpan.FromSeconds(2), ct)) return Conflict("Another audio clip is loading. Try again in a moment.");
+        var temp = Path.Combine(Path.GetTempPath(), $"cleanfin-{Guid.NewGuid():N}.wav");
+        try
+        {
+            var media = selections.Resolve(item, source, audio);
+            if (startMs < 0 || endMs <= startMs || endMs > media.Identity.RuntimeMs || endMs - startMs > 30000)
+                return BadRequest("Choose a clip of up to 30 seconds within the media runtime.");
+            static string Seconds(long ms) => (ms / 1000m).ToString(CultureInfo.InvariantCulture);
+            var info = new ProcessStartInfo(encoder.EncoderPath)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true
+            };
+            foreach (var arg in new[] { "-nostdin", "-v", "error", "-ss", Seconds(startMs), "-i", media.Path,
+                "-t", Seconds(endMs - startMs), "-map", "0:a:" + media.AudioOrdinal.ToString(CultureInfo.InvariantCulture),
+                "-vn", "-sn", "-dn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-map_metadata", "-1", "-y", temp })
+                info.ArgumentList.Add(arg);
+            using var process = Process.Start(info) ?? throw new IOException("FFmpeg failed to start.");
+            var stderr = process.StandardError.ReadToEndAsync();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(25));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException)
+            {
+                if (!process.HasExited) process.Kill(true);
+                await process.WaitForExitAsync();
+                return BadRequest("Audio preview timed out or was cancelled.");
+            }
+            await stderr;
+            if (process.ExitCode != 0 || !media.FileMatches() || !System.IO.File.Exists(temp))
+                return BadRequest("CleanFin could not extract audio from this track.");
+            Response.Headers.CacheControl = "no-store";
+            return File(await System.IO.File.ReadAllBytesAsync(temp, ct), "audio/wav");
+        }
+        catch (FormatException e) { return BadRequest(e.Message); }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception)
+        { return BadRequest("Audio preview is unavailable."); }
+        finally
+        {
+            try { System.IO.File.Delete(temp); }
+            finally { PreviewGate.Release(); }
+        }
+    }
+
     public sealed class EditRequest {public int Revision{get;set;} public long StartMs{get;set;} public long EndMs{get;set;}}
     [HttpPut("{item:guid}/{index:int}")]
     public IActionResult Edit(Guid item,int index,[FromBody] EditRequest request)

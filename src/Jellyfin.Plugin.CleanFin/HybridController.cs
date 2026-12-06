@@ -1,9 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
-using MediaBrowser.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Runtime.Loader;
@@ -15,7 +13,7 @@ namespace Jellyfin.Plugin.CleanFin;
 [ApiController]
 [Authorize(Policy = "RequiresElevation")]
 [Route("CleanFin/Hybrid")]
-public sealed class HybridController(ILibraryManager library, IMediaEncoder encoder, ILogger<HybridController> logger, Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime) : ControllerBase
+public sealed class HybridController(MediaSelections selections, IMediaEncoder encoder, ILogger<HybridController> logger, Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime) : ControllerBase
 {
     private static readonly SemaphoreSlim Gate = new(1);
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
@@ -135,11 +133,13 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
         catch(Exception ex){logger.LogError(ex,"CleanFin optional engine test failed");return BadRequest(ex.GetBaseException().Message);}
         finally{Gate.Release();}
     }
-    public sealed class RefineRequest { public string Model {get;set;}="base.en"; public int ContextMs {get;set;}=2000; }
+    public sealed class RefineRequest { public string Model {get;set;}="base.en"; public int ContextMs {get;set;}=2000; public Guid? Source {get;set;} public int? Audio {get;set;} }
     private sealed class Job
     {
         public Guid Id {get;}=Guid.NewGuid();
         public Guid Item {get;init;}
+        public Guid? Source {get;init;}
+        public int? Audio {get;init;}
         public string Model {get;init;}="";
         public CancellationTokenSource Stop {get;init;}=new();
         public volatile string State="running";
@@ -153,7 +153,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
     {
         lock(JobLock) return Ok(current is null ? null : Snapshot(current));
     }
-    private static object Snapshot(Job j)=>new {id=j.Id,item=j.Item,model=j.Model,state=j.State,total=j.Total,done=j.Done,refined=j.Refined,failed=j.Failed,error=j.Error};
+    private static object Snapshot(Job j)=>new {id=j.Id,item=j.Item,source=j.Source,audio=j.Audio,model=j.Model,state=j.State,total=j.Total,done=j.Done,refined=j.Refined,failed=j.Failed,error=j.Error};
     [HttpPost("job/{id:guid}/cancel")]
     public IActionResult Cancel(Guid id)
     {
@@ -165,7 +165,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
         lock(JobLock)
         {
             if(current?.State=="running")return Conflict("Analysis already running.");
-            var job=new Job{Item=item,Model=request.Model,Stop=CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping)};
+            var job=new Job{Item=item,Source=request.Source,Audio=request.Audio,Model=request.Model,Stop=CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping)};
             current=job;
             _=Task.Run(async ()=>{
                 try {
@@ -184,12 +184,16 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
         if(!await Gate.WaitAsync(0,ct))return Conflict("Another operation is running.");
         try
         {
-            var record=RecordEngine.Load(item);
-            var original=System.Text.Json.JsonSerializer.Serialize(record,RecordEngine.Json);
-            if(!System.IO.File.Exists(ModelPath(request.Model)))return BadRequest("Install the selected model first.");
-            var media=library.GetItemById(item);
-            // Restrict initial experiment to the primary local file; never accept a client path.
-            if(media is null||record.MediaSourceId!=item||!System.IO.File.Exists(media.Path)||!media.GetMediaStreams().Any(s=>s.Index==record.AudioStreamIndex&&s.Type==MediaStreamType.Audio))return BadRequest("Hybrid analysis currently requires the primary local media source and a valid audio track.");
+            if (!System.IO.File.Exists(ModelPath(request.Model))) return BadRequest("Install the selected model first.");
+            if (request.Source.HasValue != request.Audio.HasValue) return BadRequest("Select a video version and audio track.");
+            var previous = request.Source is null ? RecordEngine.Load(item) : null;
+            var source = request.Source ?? previous!.MediaSourceId;
+            var audio = request.Audio ?? previous!.AudioStreamIndex;
+            var media = selections.Resolve(item, source, audio);
+            var binding = request.Source.HasValue ? media.Binding : null;
+            var record = previous ?? RecordEngine.LoadAnalysis(item, source, audio, media.Binding);
+            if (record is null) return NotFound("Detect profanity for this track first.");
+            var original = System.Text.Json.JsonSerializer.Serialize(record, RecordEngine.Json);
             var candidates=record.Events.Where(e=>(e.TimingPrecision=="cue"&&e.TimingSource=="subtitle") || (e.OriginalCueStartMs.HasValue && e.OriginalCueEndMs.HasValue && e.TimingPrecision=="word-estimate")).OrderBy(e=>e.OriginalCueStartMs??e.StartMs).ToList();
             if(candidates.Count==0)return Ok(record);
             using var engine=OpenEngine(request.Model);
@@ -205,9 +209,6 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                 if(!alignment&&windows.Count>0&&start<=windows[^1].End&&end-windows[^1].Start<=30000){var w=windows[^1];w.Events.Add(e);windows[^1]=(w.Start,Math.Max(w.End,end),w.Events);}
                 else windows.Add((start,end,new List<FilterEvent>{e}));
             }
-            var audioTracks=media.GetMediaStreams().Where(x=>x.Type==MediaStreamType.Audio).OrderBy(x=>x.Index).ToList();
-            var ordinal=audioTracks.FindIndex(x=>x.Index==record.AudioStreamIndex);
-            if(ordinal<0)return BadRequest("Audio track not found.");
             int analyzed=0,failed=0,refined=0;
             job.Total=windows.Count;
             foreach(var w in windows)
@@ -217,9 +218,9 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                 try
                 {
                     var psi=new ProcessStartInfo(encoder.EncoderPath){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};
-                    foreach(var arg in new[]{"-nostdin","-v","error","-ss",(w.Start/1000m).ToString(CultureInfo.InvariantCulture),"-i",media.Path,"-t",((w.End-w.Start)/1000m).ToString(CultureInfo.InvariantCulture),"-map","0:a:"+ordinal,"-vn","-sn","-dn","-ac","1","-ar","16000","-c:a","pcm_s16le","-f","wav","-y",temp})psi.ArgumentList.Add(arg);
-                    if(audioTracks[ordinal].Channels>=3 && (audioTracks[ordinal].ChannelLayout??"").Contains("5.1")){psi.ArgumentList.Insert(psi.ArgumentList.Count-1,"-af");psi.ArgumentList.Insert(psi.ArgumentList.Count-1,"pan=mono|c0=FC");}
-                    logger.LogInformation("CleanFin extracting audio ordinal={Ordinal} stream={Stream} start={Start} end={End}",ordinal,record.AudioStreamIndex,w.Start,w.End);
+                    foreach(var arg in new[]{"-nostdin","-v","error","-ss",(w.Start/1000m).ToString(CultureInfo.InvariantCulture),"-i",media.Path,"-t",((w.End-w.Start)/1000m).ToString(CultureInfo.InvariantCulture),"-map","0:a:"+media.AudioOrdinal,"-vn","-sn","-dn","-ac","1","-ar","16000","-c:a","pcm_s16le","-f","wav","-y",temp})psi.ArgumentList.Add(arg);
+                    if(media.HasCenterChannel){psi.ArgumentList.Insert(psi.ArgumentList.Count-1,"-af");psi.ArgumentList.Insert(psi.ArgumentList.Count-1,"pan=mono|c0=FC");}
+                    logger.LogInformation("CleanFin extracting audio stream={Stream} start={Start} end={End}",audio,w.Start,w.End);
                     using var process=Process.Start(psi)??throw new IOException("FFmpeg failed to start.");
                     var stderr=process.StandardError.ReadToEndAsync();
                     try{await process.WaitForExitAsync(ct);}catch(OperationCanceledException){if(!process.HasExited)process.Kill(true);await process.WaitForExitAsync();throw;}
@@ -261,10 +262,11 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
             }
             ct.ThrowIfCancellationRequested();
             logger.LogInformation("CleanFin hybrid summary: analyzed={Analyzed} failed={Failed} refined={Refined}",analyzed,failed,refined);
+            if(!media.FileMatches())return Conflict("The video file changed during analysis.");
             if(analyzed==0)return BadRequest("No audio windows successfully analyzed. Existing record retained. See server logs.");
             if(refined==0)return Ok(record);
             record.RecordRevision=checked(record.RecordRevision+1);record.AnalyzerVersion="hybrid-1/"+request.Model;
-            if(!RecordEngine.TryReplace(record,original))return Conflict("Record changed during analysis; results not saved.");return Ok(record);
+            if(!RecordEngine.TryReplace(record,original,binding))return Conflict("Record changed during analysis; results not saved.");return Ok(record);
         }
         catch(OperationCanceledException){throw;}
         catch(Exception ex){logger.LogError(ex,"CleanFin optional engine failed on {OS} {Arch}",RuntimeInformation.OSDescription,RuntimeInformation.ProcessArchitecture);return BadRequest("Hybrid analysis failed: "+ex.GetBaseException().Message);}

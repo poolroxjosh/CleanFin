@@ -2,138 +2,260 @@
 <html>
 <body>
 <div id="cleanFinPage" data-role="page" class="page type-interior pluginConfigurationPage">
-    <style>
-        #cleanFinPage .cf-row { display:flex; flex-wrap:wrap; align-items:end; gap:.7em; }
-        #cleanFinPage .cf-row > label { flex:1 1 10em; }
-        #cleanFinPage .cf-row > .cf-wide { flex:2 1 18em; }
-        #cleanFinPage label > input:not([type=checkbox]), #cleanFinPage label > select { display:block; box-sizing:border-box; width:100%; }
-        #cleanFinPage input:not([type=checkbox]), #cleanFinPage select {
-            font:inherit; color:inherit; background:transparent; border:1px solid #777;
-            border-radius:.3em; padding:.55em; margin-top:.25em;
-        }
-        #cleanFinPage option { background:#252525; color:#fff; }
-        #cleanFinPage button { margin:.15em 0; }
-        #cleanFinPage section, #cleanFinPage details { margin:1.5em 0; }
-        #cleanFinPage summary { cursor:pointer; }
-        #cleanFinPage fieldset { border:0; padding:0; margin:0; min-width:0; }
-        #cleanFinPage ul { list-style:none; padding:0; }
-        #cleanFinPage li { margin:.4em 0; }
-        #cleanFinPage .cf-table { overflow-x:auto; }
-        #cleanFinPage table { width:100%; border-collapse:collapse; text-align:left; }
-        #cleanFinPage th, #cleanFinPage td { padding:.45em .6em; border-bottom:1px solid #6668; white-space:nowrap; }
-        #cleanFinPage video, #cleanFinPage progress { width:100%; }
-        #cleanFinPage video { max-height:55vh; background:#101010; }
-        #cleanFinPage a { color:inherit; text-decoration:underline; }
-        #cleanFinPage [hidden] { display:none !important; }
-    </style>
-    <div data-role="content"><div class="content-primary">
+<style>
+    #cleanFinPage .cf-app {
+        --cf-panel:#171e29; --cf-input:#101620; --cf-line:#344257; --cf-text:#f0f5fc;
+        --cf-muted:#b1bfd1; --cf-accent:#89efdc; --cf-ink:#092824; --cf-warm:#ffc891;
+        max-width:76rem; margin:0 auto; padding:clamp(.8rem,2.6vw,2rem); color:var(--cf-text); color-scheme:dark;
+    }
+    #cleanFinPage .cf-app, #cleanFinPage .cf-app * { box-sizing:border-box; }
+    #cleanFinPage h1, #cleanFinPage h2, #cleanFinPage h3, #cleanFinPage p { margin:0; }
+    #cleanFinPage h1 { font-size:clamp(1.65rem,3.4vw,2.6rem); font-weight:750; letter-spacing:-.045em; }
+    #cleanFinPage h2 { font-size:1.2rem; }
+    #cleanFinPage h3 { font-size:1.02rem; }
+    #cleanFinPage p { line-height:1.5; }
+    #cleanFinPage .cf-muted, #cleanFinPage .cf-feedback { color:var(--cf-muted); font-size:.9rem; }
+    #cleanFinPage .cf-feedback:empty { display:none; }
+    #cleanFinPage .cf-feedback { margin-top:.65rem; }
+    #cleanFinPage .cf-header, #cleanFinPage .cf-between { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; }
+    #cleanFinPage .cf-header { margin-bottom:1.25rem; }
+    #cleanFinPage .cf-settings { margin-top:1.1rem; }
+    #cleanFinPage .cf-card { border:1px solid var(--cf-line); border-radius:.9rem; padding:clamp(.8rem,2vw,1.3rem); background:var(--cf-panel); margin:.9rem 0; }
+    #cleanFinPage .cf-card > * + *, #cleanFinPage .cf-stack > * + * { margin-top:.8rem; }
+    #cleanFinPage .cf-row { display:flex; flex-wrap:wrap; align-items:end; gap:.65rem; }
+    #cleanFinPage .cf-row > label:not(.cf-check) { flex:1 1 10rem; min-width:0; }
+    #cleanFinPage .cf-row > .cf-wide { flex:2 1 16rem; }
+    #cleanFinPage label:not(.cf-check) { font-weight:600; font-size:.85rem; }
+    #cleanFinPage :is(input:not([type=checkbox]):not([type=range]), select) {
+        display:block; width:100%; min-width:0; padding:.62rem .72rem; margin-top:.28rem;
+        background:var(--cf-input); border:1px solid var(--cf-line); border-radius:.5rem; color:var(--cf-text); font:inherit;
+    }
+    #cleanFinPage input::placeholder { color:#a7b5c9; opacity:1; }
+    #cleanFinPage :is(input, progress) { accent-color:var(--cf-accent); }
+    #cleanFinPage .cf-app button {
+        appearance:none; border:1px solid #43536c; border-radius:.5rem; background:#263347; color:#f5f8fc;
+        padding:.58rem .85rem; min-height:2.55rem; margin:0; font:inherit; font-size:.88rem;
+        font-weight:680; line-height:1.2; cursor:pointer; box-shadow:none; text-transform:none;
+    }
+    #cleanFinPage .cf-app button:hover:not(:disabled) { background:#34445d; }
+    #cleanFinPage .cf-app button.cf-primary { background:var(--cf-accent); color:var(--cf-ink); border-color:transparent; }
+    #cleanFinPage .cf-app button.cf-primary:hover:not(:disabled) { background:#aaf9eb; }
+    #cleanFinPage .cf-app button:disabled { background:#202938; color:#a6b2c3; cursor:default; border-color:var(--cf-line); }
+    #cleanFinPage :is(button,select,input,summary):focus-visible { outline:2px solid var(--cf-accent); outline-offset:3px; }
+    #cleanFinPage fieldset { border:0; padding:0; margin:0; min-width:0; }
+    #cleanFinPage .cf-app summary { cursor:pointer; font-size:.9rem; font-weight:650; color:var(--cf-accent); }
+    #cleanFinPage details > :not(summary) { margin-top:.7rem; }
+    #cleanFinPage ul { list-style:none; padding:0; margin:0; }
+    #cleanFinPage .cf-list { display:grid; gap:.35rem; max-height:27rem; overflow:auto; padding:.2rem; scrollbar-color:#536681 var(--cf-input); }
+    #cleanFinPage .cf-list button { width:100%; text-align:left; display:flex; align-items:center; justify-content:space-between; gap:.55rem; }
+    #cleanFinPage .cf-list button[aria-current=true] { background:#1c4748; border-color:#86ded2; }
+    #cleanFinPage .cf-list small { white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--cf-muted); }
+    #cleanFinPage .cf-columns { display:grid; grid-template-columns:minmax(11rem,.65fr) minmax(0,2fr); gap:1rem; align-items:start; }
+    #cleanFinPage .cf-inspector { background:#111925; border:1px solid var(--cf-line); border-radius:.75rem; padding:clamp(.65rem,1.5vw,1rem); min-width:0; scroll-margin-top:4.75rem; }
+    #cleanFinPage .cf-timeline { position:relative; height:6.8rem; border:1px solid #425570; border-radius:.6rem; background:#0b111a; touch-action:none; overflow:clip; }
+    #cleanFinPage .cf-timeline canvas { display:block; width:100%; height:100%; }
+    #cleanFinPage .cf-region, #cleanFinPage .cf-head { position:absolute; pointer-events:none; top:0; bottom:0; }
+    #cleanFinPage .cf-region { background:#72e9cf30; border-inline:1px solid #91f4df; }
+    #cleanFinPage .cf-head { width:2px; background:var(--cf-warm); }
+    #cleanFinPage .cf-timeline button.cf-handle {
+        position:absolute; top:0; width:2.5rem; height:2rem; min-height:2rem; border:0; padding:0; font-size:.7rem; touch-action:none;
+        background:linear-gradient(var(--cf-accent) 1.65rem, transparent 1.65rem); color:var(--cf-ink); border-radius:.3rem; cursor:ew-resize;
+        display:flex; align-items:flex-start; justify-content:center; padding-top:.38rem;
+    }
+    #cleanFinPage .cf-timeline button.cf-handle:hover:not(:disabled) { background:linear-gradient(#b1f8e9 1.65rem,transparent 1.65rem); }
+    #cleanFinPage .cf-timeline #cfOut { top:auto; bottom:0; align-items:end; padding:0 0 .45rem; background:linear-gradient(transparent .3rem,var(--cf-accent) .3rem); }
+    #cleanFinPage .cf-cliptimes { display:flex; justify-content:space-between; gap:.5rem; font-variant-numeric:tabular-nums; }
+    #cleanFinPage input[type=range], #cleanFinPage video, #cleanFinPage progress { width:100%; }
+    #cleanFinPage video { background:#090d12; border-radius:.6rem; max-height:48vh; }
+    #cleanFinPage .cf-check { display:inline-flex; align-items:center; gap:.4rem; }
+    #cleanFinPage a { color:var(--cf-accent); }
+    #cleanFinPage [hidden] { display:none !important; }
+    @media (max-width:52rem) {
+        #cleanFinPage .cf-columns { grid-template-columns:minmax(0,1fr); }
+        #cleanFinPage .cf-inspector { grid-row:1; }
+        #cleanFinPage .cf-list { max-height:13rem; }
+    }
+</style>
+<div data-role="content"><div class="content-primary"><div class="cf-app">
+    <header class="cf-header">
         <h1>CleanFin</h1>
+        <button id="cfSettingsButton" type="button" aria-expanded="false" aria-controls="cfSettings">Settings</button>
+    </header>
+    <section class="cf-card cf-settings" id="cfSettings" hidden>
+        <h2>Settings</h2>
+        <details>
+            <summary>Metadata providers</summary>
+            <p class="cf-muted">CleanFin checks the official catalog first, followed by enabled custom providers.</p>
+            <label class="cf-check"><input id="cfOfficial" type="checkbox"> CleanFin Official</label>
+            <ul class="cf-stack" id="cfProviders"></ul>
+            <div class="cf-row">
+                <label>Provider name<input id="cfProviderName" maxlength="100"></label>
+                <label class="cf-wide">Manifest URL<input id="cfProviderUrl" type="url" placeholder="https://…/manifest.json"></label>
+                <button id="cfProviderAdd" type="button">Add provider</button>
+            </div>
+            <p class="cf-feedback" id="cfProviderStatus" role="status"></p>
+            <button id="cfProvidersSave" type="button" class="cf-primary">Save providers</button>
+        </details>
+        <details>
+            <summary>Experimental HLS playback</summary>
+            <form id="cfHls" class="cf-stack">
+                <div class="cf-row">
+                    <label class="cf-check"><input type="checkbox" name="DiagnosticsEnabled"> Diagnostics</label>
+                    <label class="cf-check"><input type="checkbox" name="AudioProbeEnabled"> Audio transcoding probe</label>
+                    <label class="cf-check"><input type="checkbox" name="MuteEnabled"> Enable HLS muting</label>
+                    <label class="cf-check"><input type="checkbox" name="UseLocalRecord"> Use test record</label>
+                </div>
+                <div class="cf-row">
+                    <label>Test user ID<input name="TestUserId"></label>
+                    <label>Test item ID<input name="TestItemId"></label>
+                    <label>Test intervals (seconds)<input name="MuteIntervals"></label>
+                </div>
+                <div class="cf-row">
+                    <label>Padding before (ms)<input name="PaddingBeforeMs" type="number" min="0" max="1000"></label>
+                    <label>Padding after (ms)<input name="PaddingAfterMs" type="number" min="0" max="1000"></label>
+                    <button type="submit" class="cf-primary">Save HLS settings</button>
+                </div>
+                <p class="cf-feedback" id="cfHlsStatus" role="status"></p>
+            </form>
+        </details>
+    </section>
+    <section class="cf-card">
         <form id="cfSearchForm" class="cf-row">
             <label class="cf-wide">Find a movie or episode<input id="cfSearch" type="search" placeholder="Search your Jellyfin library" required></label>
-            <button is="emby-button" type="submit" class="raised">Search</button>
+            <button type="submit" class="cf-primary">Search</button>
         </form>
-        <section id="cfMedia" hidden>
+        <div id="cfMedia" hidden class="cf-stack">
             <div class="cf-row">
                 <label class="cf-wide">Title<select id="cfTitle"></select></label>
                 <label>Video version<select id="cfSource"></select></label>
                 <label>Audio track<select id="cfAudio"></select></label>
             </div>
-            <p id="cfStatus" role="status"></p>
+            <p id="cfStatus" class="cf-feedback" role="status"></p>
+        </div>
+        <p id="cfSearchStatus" class="cf-feedback" role="status"></p>
+    </section>
+    <fieldset id="cfWorkspace" hidden>
+        <section class="cf-card">
+            <div class="cf-between">
+                <div><h2>Filter record</h2><p class="cf-muted" id="cfRecordStatus"></p></div>
+                <button id="cfFind" type="button">Check database</button>
+            </div>
+            <p id="cfLookupStatus" class="cf-feedback" role="status"></p>
+            <ul id="cfMatches" class="cf-list"></ul>
+            <div id="cfFallback" class="cf-stack" hidden>
+                <h3>Detect profanity from subtitles</h3>
+                <p class="cf-muted" id="cfDetectionHint">Choose English subtitles that match the selected audio. CleanFin will open the results for review.</p>
+                <div class="cf-row">
+                    <label class="cf-wide">Subtitle track<select id="cfSubtitle"></select></label>
+                    <button id="cfDetect" type="button" class="cf-primary">Detect profanity</button>
+                    <button id="cfDraft" type="button" hidden>Open detection draft</button>
+                </div>
+                <p class="cf-feedback" id="cfDetectionStatus" role="status"></p>
+                <details id="cfRefinement">
+                    <summary>Refine word timing</summary>
+                    <div class="cf-row">
+                        <label>Speech model<select id="cfModel"><option value="base.en">Whisper Base</option><option value="tiny.en">Whisper Tiny</option><option value="small.en">Whisper Small</option><option value="alignment.en">Forced alignment (Linux x64)</option></select></label>
+                        <button id="cfRefine" type="button" class="cf-primary">Refine timing</button>
+                        <button id="cfInstallModel" type="button">Install model</button>
+                        <button id="cfDeleteModel" type="button">Remove model</button>
+                        <button id="cfStopRefine" type="button" hidden>Cancel refinement</button>
+                    </div>
+                    <p id="cfModelStatus" class="cf-feedback" role="status"></p>
+                    <progress id="cfRefineProgress" max="1" hidden aria-label="Timing refinement progress"></progress>
+                </details>
+            </div>
+            <div class="cf-row">
+                <button id="cfNew" type="button">Start a manual record</button>
+                <button id="cfImport" type="button">Import JSON</button>
+                <button id="cfShowDetection" type="button" aria-expanded="false" aria-controls="cfFallback">Detection tools</button>
+                <input id="cfImportFile" type="file" accept=".json,application/json" hidden>
+            </div>
         </section>
-        <p id="cfSearchStatus" role="status"></p>
-        <fieldset id="cfWorkspace" hidden>
-            <section>
-                <h2>Filtering record</h2>
-                <p id="cfRecordStatus"></p>
-                <div class="cf-row">
-                    <button is="emby-button" class="raised" id="cfFind">Find database records</button>
-                    <button is="emby-button" id="cfNew">Start a manual record</button>
-                    <button is="emby-button" id="cfImport">Import JSON</button>
-                    <button is="emby-button" id="cfLegacy" hidden>Use existing detection draft</button>
-                    <input id="cfImportFile" type="file" accept=".json,application/json" hidden>
+        <section class="cf-card" id="cfEditor" hidden>
+            <div class="cf-between"><h2>Review events</h2><span id="cfRuntime" class="cf-muted"></span></div>
+            <div class="cf-row"><label class="cf-wide">Edition<input id="cfEdition" maxlength="120" placeholder="Theatrical, extended, or release name"></label></div>
+            <div class="cf-columns">
+                <div class="cf-stack">
+                    <div class="cf-between"><h3 id="cfEventCount">Events</h3><button id="cfAdd" type="button">Add event</button></div>
+                    <ul class="cf-list" id="cfEvents" aria-label="Filter events"></ul>
                 </div>
-                <ul id="cfMatches"></ul>
-            </section>
-
-            <section id="cfEditor" hidden>
-                <div class="cf-row">
-                    <label class="cf-wide">Edition<input id="cfEdition" maxlength="120" placeholder="Theatrical, extended, or release name"></label>
-                    <p id="cfRuntime"></p>
-                </div>
-                <h3>Events</h3>
-                <div class="cf-table" id="cfEvents"></div>
-                <button is="emby-button" class="raised" id="cfAdd">Add event</button>
-                <fieldset id="cfEvent" hidden>
-                    <h4 id="cfEventHeading">Edit event</h4>
+                <fieldset id="cfEvent" class="cf-inspector cf-stack" hidden>
+                    <div class="cf-between"><h3 id="cfEventHeading" tabindex="-1">Edit event</h3><button id="cfClose" type="button">Close</button></div>
                     <div class="cf-row">
                         <label>Action<select id="cfAction"><option value="mute">Mute audio</option><option value="skip">Skip scene</option></select></label>
-                        <label>Start<input id="cfStart" placeholder="00:00:00.000" inputmode="decimal"></label>
-                        <label>End<input id="cfEnd" placeholder="00:00:00.000" inputmode="decimal"></label>
                         <label>Category<input id="cfCategory" list="cfCategories" maxlength="64" placeholder="language"></label>
                         <datalist id="cfCategories"><option value="language"></option><option value="violence"></option><option value="sexual-content"></option><option value="substance-use"></option></datalist>
                         <label class="cf-wide">Label (optional)<input id="cfLabel" maxlength="160"></label>
                     </div>
-                    <p id="cfEventStatus" role="status"></p>
-                    <div class="cf-row">
-                        <button is="emby-button" id="cfApply" class="raised">Keep event</button>
-                        <button is="emby-button" id="cfRemove">Remove event</button>
-                        <button is="emby-button" id="cfClose">Close</button>
+                    <p class="cf-muted">Drag the In and Out handles to trim the selection. Click the waveform to seek.</p>
+                    <div id="cfTimeline" class="cf-timeline">
+                        <canvas id="cfWave" aria-hidden="true"></canvas>
+                        <div id="cfRegion" class="cf-region" aria-hidden="true" hidden></div>
+                        <div id="cfHead" class="cf-head" aria-hidden="true"></div>
+                        <button id="cfIn" class="cf-handle" role="slider" aria-label="In point" type="button" disabled>In</button>
+                        <button id="cfOut" class="cf-handle" role="slider" aria-label="Out point" type="button" disabled>Out</button>
                     </div>
+                    <div class="cf-cliptimes cf-muted"><span id="cfClipStart"></span><output id="cfCursor"></output><span id="cfClipEnd"></span></div>
+                    <input id="cfScrub" aria-label="Clip playhead" type="range" min="0" max="1" step="1" value="0" disabled>
+                    <div class="cf-row">
+                        <button id="cfListen" type="button" disabled>Play</button>
+                        <label id="cfAuditionOption" class="cf-check"><input id="cfAudition" type="checkbox"> Preview mute</label>
+                        <label class="cf-check"><input id="cfLoop" type="checkbox"> Loop clip</label>
+                        <button id="cfMarkStart" type="button">Set In</button>
+                        <button id="cfMarkEnd" type="button">Set Out</button>
+                    </div>
+                    <audio id="cfClip" preload="auto"></audio>
+                    <div class="cf-row">
+                        <button id="cfEarlier" type="button" aria-label="Load earlier clip">← Earlier</button>
+                        <button id="cfLater" type="button" aria-label="Load later clip">Later →</button>
+                        <button id="cfOriginal" type="button">Original video</button>
+                        <button id="cfFiltered" type="button">Filtered video</button>
+                    </div>
+                    <label>Browse the full title<input id="cfMovieSeek" type="range" min="0" max="1" step="1" value="0"></label>
+                    <video id="cfPreview" controls preload="none" hidden></video>
                     <details>
-                        <summary>Preview and mark boundaries</summary>
-                        <p>Enter a timestamp and preview up to 30 seconds around it. Use the original preview’s playhead to mark the event boundaries.</p>
+                        <summary>Exact timestamps and clip position</summary>
                         <div class="cf-row">
-                            <label>Preview from<input id="cfPreviewFrom" inputmode="decimal" placeholder="00:00:00.000"></label>
-                            <button is="emby-button" id="cfOriginal">Original</button>
-                            <button is="emby-button" id="cfFiltered">With this event</button>
+                            <label>In point<input id="cfStart" placeholder="00:00:00.000"></label>
+                            <label>Out point<input id="cfEnd" placeholder="00:00:00.000"></label>
+                            <label>Clip starts at<input id="cfPreviewFrom" placeholder="00:00:00.000" inputmode="decimal"></label>
+                            <button id="cfJump" type="button">Load clip</button>
                         </div>
-                        <video id="cfPreview" controls preload="none" hidden></video>
-                        <div id="cfMarkers" class="cf-row" hidden>
-                            <button is="emby-button" id="cfMarkStart">Set start from playhead</button>
-                            <button is="emby-button" id="cfMarkEnd">Set end from playhead</button>
-                        </div>
+                        <p class="cf-muted">Enter seconds, hh:mm:ss.mmm, or an exact value with the ms suffix.</p>
                     </details>
+                    <p id="cfEventStatus" class="cf-feedback" role="status"></p>
+                    <div class="cf-row">
+                        <button id="cfApply" type="button" class="cf-primary">Keep event</button>
+                        <button id="cfNext" type="button">Keep &amp; next</button>
+                        <button id="cfRemove" type="button">Remove event</button>
+                    </div>
                 </fieldset>
-                <p><label><input type="checkbox" id="cfVerified"> I checked the event timing against this video version and audio track.</label></p>
-                <details>
-                    <summary>Review coverage</summary>
-                    <p><label><input type="checkbox" id="cfCoverage"> I reviewed the full title for coverage in the categories listed above.</label></p>
-                </details>
-                <div class="cf-row">
-                    <button is="emby-button" class="raised button-submit" id="cfSave">Save record</button>
-                    <button is="emby-button" id="cfExport" disabled>Export saved JSON</button>
-                </div>
-            </section>
-            <section id="cfPlayback" hidden>
-                <h2>Filtered playback</h2>
-                <p>CleanFin prepares a separate video for this player. Preparation can take a while for a full title.</p>
-                <div id="cfPlaybackCategories" class="cf-row"></div>
-                <div class="cf-row">
-                    <button is="emby-button" id="cfPlay" class="raised">Prepare filtered video</button>
-                    <button is="emby-button" id="cfCancel" hidden>Cancel preparation</button>
-                </div>
-                <progress id="cfProgress" max="1" hidden aria-label="Filtered video preparation"></progress>
-                <p id="cfPlaybackStatus" role="status"></p>
-                <video id="cfPlayer" controls preload="none" hidden></video>
-            </section>
-        </fieldset>
-
-        <details>
-            <summary>Metadata providers</summary>
-            <p>CleanFin checks the official catalog first, then enabled custom providers in the order below. Choose a candidate while working on a title.</p>
-            <p><label><input id="cfOfficial" type="checkbox"> CleanFin Official</label></p>
-            <ul id="cfProviders"></ul>
-            <div class="cf-row">
-                <label>Provider name<input id="cfProviderName" maxlength="100"></label>
-                <label class="cf-wide">Manifest URL<input id="cfProviderUrl" type="url" placeholder="https://…/manifest.json"></label>
-                <button is="emby-button" id="cfProviderAdd">Add provider</button>
+                <div id="cfEmptyInspector" class="cf-inspector cf-muted">Select an event to review its clip, or add a new event.</div>
             </div>
-            <p id="cfProviderStatus" role="status"></p>
-            <button is="emby-button" id="cfProvidersSave" class="raised button-submit">Save providers</button>
-        </details>
-        <p><a href="#/configurationpage?name=CleanFinDetection">Optional detection tools</a></p>
-    </div></div>
-
+            <label class="cf-check"><input type="checkbox" id="cfVerified"> Timing verified on this video version and audio track</label>
+            <details><summary>Coverage</summary>
+                <label class="cf-check"><input type="checkbox" id="cfCoverage"> I reviewed the full title for the categories in this record.</label>
+            </details>
+            <div class="cf-row">
+                <button id="cfSave" type="button" class="cf-primary">Save record</button>
+                <button id="cfExport" type="button" disabled>Export saved JSON</button>
+            </div>
+            <p id="cfSaveStatus" class="cf-feedback" role="status"></p>
+        </section>
+        <section id="cfPlayback" class="cf-card" hidden>
+            <h2>Filtered playback</h2>
+            <p class="cf-muted">The server prepares the filtered video before playback.</p>
+            <div id="cfPlaybackCategories" class="cf-row"></div>
+            <div class="cf-row">
+                <button id="cfPlay" type="button" class="cf-primary">Prepare filtered video</button>
+                <button id="cfCancel" type="button" hidden>Cancel preparation</button>
+            </div>
+            <progress id="cfProgress" max="1" hidden aria-label="Filtered video preparation"></progress>
+            <p id="cfPlaybackStatus" class="cf-feedback" role="status"></p>
+            <video id="cfPlayer" controls preload="none" hidden></video>
+        </section>
+    </fieldset>
+</div></div></div>
 <script type="text/javascript">
 (function () {
     const page = document.getElementById('cleanFinPage');
@@ -148,14 +270,14 @@
         return [h, m, s].map(x => String(x).padStart(2, '0')).join(':') + '.' + String(ms % 1000).padStart(3, '0');
     };
     let sources = [], state = null, record = null, dirty = false, eventIndex = null;
-    let selectionPending = false, previewUrl = null, previewBase = 0, previewRequest = 0;
+    let selectionPending = false, previewUrl = null;
     let job = null, pollTimer = null, providerConfig = [], providersLoaded = false;
     const libraryUrl = () => 'CleanFin/Library/' + route();
     const playbackUrl = () => 'CleanFin/Playback/' + route();
 
-    async function api(path, method = 'GET', data, query) {
+    async function api(path, method = 'GET', data, query, signal) {
         const response = await fetch(ApiClient.getUrl(path, query), {
-            method,
+            method, signal,
             headers: {Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"', ...(data === undefined ? {} : {'Content-Type': 'application/json'})},
             body: data === undefined ? undefined : JSON.stringify(data)
         });
@@ -176,7 +298,6 @@
     function button(label, action) {
         const b = document.createElement('button');
         b.type = 'button';
-        b.setAttribute('is', 'emby-button');
         b.textContent = label;
         b.onclick = action;
         return b;
@@ -192,31 +313,25 @@
         finally { node.disabled = false; }
     }
     function parseTime(value) {
-        const parts = value.trim().split(':');
+        const input = value.trim();
+        if (/^\d+\s*ms$/i.test(input)) {
+            const ms = Number.parseInt(input, 10);
+            if (Number.isSafeInteger(ms) && ms <= state.starter.runtimeMs) return ms;
+            throw Error('Use a timestamp within the video runtime.');
+        }
+        const parts = input.split(':');
         if (parts.length > 3 || !/^\d+(\.\d{1,3})?$/.test(parts.at(-1))
-            || parts.slice(0, -1).some(part => !/^\d+$/.test(part))) throw Error('Enter a time in seconds or as hh:mm:ss.mmm.');
+            || parts.slice(0, -1).some(part => !/^\d+$/.test(part))) throw Error('Enter seconds, hh:mm:ss.mmm, or a number ending in ms.');
         const ms = Math.round(parts.reduce((sum, part) => sum * 60 + Number(part), 0) * 1000);
         if (!Number.isSafeInteger(ms) || ms > state.starter.runtimeMs) throw Error('Use a timestamp within the video runtime.');
         return ms;
     }
-    function discard() { return (!dirty && eventIndex === null) || window.confirm('Discard the edits you have not saved?'); }
+    function discard() { return (!dirty && (eventIndex === null || !eventChanged())) || window.confirm('Discard the edits you have not saved?'); }
     function clearVideo(player) {
         player.pause();
         player.removeAttribute('src');
         player.load();
         player.hidden = true;
-    }
-    function closePreview() {
-        previewRequest++;
-        clearVideo(el('Preview'));
-        show('Markers', false);
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        previewUrl = null;
-    }
-    function closeEvent() {
-        closePreview();
-        eventIndex = null;
-        show('Event', false);
     }
     function closePlayback() {
         clearTimeout(pollTimer);
@@ -241,6 +356,7 @@
         dirty = Boolean(data && unsaved);
         show('Editor', Boolean(record));
         show('Playback', false);
+        message('SaveStatus', '');
         el('Export').disabled = !state?.stored;
         message('RecordStatus', status);
         if (!record) return;
@@ -255,48 +371,56 @@
     function renderEvents() {
         const host = el('Events');
         host.replaceChildren();
-        if (!record.events.length) {
-            const p = document.createElement('p');
-            p.textContent = 'No events yet.';
-            host.append(p);
-            return;
-        }
-        const table = document.createElement('table');
-        const headers = table.createTHead().insertRow();
-        for (const title of ['Time range', 'Action', 'Category', 'Label', '']) {
-            const th = document.createElement('th');
-            th.scope = 'col';
-            th.textContent = title;
-            headers.append(th);
-        }
-        const tbody = table.createTBody();
+        message('EventCount', record.events.length + (record.events.length === 1 ? ' event' : ' events'));
         record.events.forEach((event, index) => {
-            const row = tbody.insertRow();
-            const values = [time(event.startMs) + ' – ' + time(event.endMs), event.action === 'mute' ? 'Mute' : 'Skip', event.category, event.label || ''];
-            values.forEach(value => { row.insertCell().textContent = value; });
-            const control = button('Edit', () => openEvent(index));
-            control.setAttribute('aria-label', 'Edit event at ' + time(event.startMs));
-            row.insertCell().append(control);
+            const li = document.createElement('li');
+            const control = button(event.label || (event.action === 'mute' ? 'Mute audio' : 'Skip scene'), () => selectEvent(index));
+            const timestamp = document.createElement('small');
+            timestamp.textContent = time(event.startMs);
+            control.append(timestamp);
+            control.setAttribute('aria-current', eventIndex === index);
+            li.append(control);
+            host.append(li);
         });
-        host.append(table);
     }
+
+    function selectEvent(index) {
+        if (eventIndex === index) return;
+        if (eventIndex !== null && eventChanged() && !window.confirm('Discard the changes to this event?')) return;
+        openEvent(index);
+    }
+
+    let initialEvent = '';
+    const eventSignature = () => ['Start', 'End', 'Action', 'Category', 'Label'].map(id => el(id).value).join('|');
+    const eventChanged = () => eventSignature() !== initialEvent;
+
     function openEvent(index) {
-        if (eventIndex !== null && !window.confirm('Close the event editor without keeping its current changes?')) return;
-        closePreview();
         eventIndex = index;
         const event = record.events[index];
-        message('EventHeading', event ? 'Edit event' : 'Add event');
-        message('EventStatus', '');
+        const anchor = event?.startMs ?? record.events.at(-1)?.endMs ?? Math.min(1000, state.starter.runtimeMs - 100);
+        const start = Math.max(0, anchor - 1500);
+        const span = Math.max(11000, Math.min(30000, (event?.endMs ?? anchor + 1000) - start + 1500));
+        message('EventHeading', event ? 'Event ' + (index + 1) + ' of ' + record.events.length : 'New event');
         el('Action').value = event?.action || 'mute';
-        el('Start').value = event ? time(event.startMs) : '';
-        el('End').value = event ? time(event.endMs) : '';
+        el('Action').onchange();
+        el('Start').value = time(event?.startMs ?? clamp(anchor, 0, state.starter.runtimeMs - 1));
+        el('End').value = time(event?.endMs ?? Math.min(anchor + 1000, state.starter.runtimeMs));
         el('Category').value = event?.category || 'language';
         el('Label').value = event?.label || '';
-        el('PreviewFrom').value = time(Math.max(0, (event?.startMs || 0) - 4000));
+        el('Audition').checked = false;
+        initialEvent = eventSignature();
         show('Remove', Boolean(event));
+        show('Next', index < record.events.length - 1);
         show('Event', true);
-        el('Start').focus();
+        show('EmptyInspector', false);
+        renderEvents();
+        loadClip(start, span);
+        const heading = el('EventHeading');
+        const bounds = heading.getBoundingClientRect();
+        if (bounds.top < 70 || bounds.bottom > window.innerHeight - 190) el('Event').scrollIntoView({block:'start'});
+        heading.focus({preventScroll:true});
     }
+
     function currentEvent() {
         const startMs = parseTime(el('Start').value);
         const endMs = parseTime(el('End').value);
@@ -305,16 +429,22 @@
         if (!/^[a-z][a-z0-9.-]{0,63}$/.test(category)) throw Error('Use a category such as language or sexual-content.');
         return {startMs, endMs, action: el('Action').value, category, label: el('Label').value.trim() || null};
     }
-    el('Add').onclick = () => openEvent(record.events.length);
-    el('Close').onclick = closeEvent;
-    el('Apply').onclick = () => {
-        try {
-            record.events[eventIndex] = currentEvent();
-            markEdited();
-            closeEvent();
-            renderEvents();
-        } catch (error) { message('EventStatus', error.message); }
+    el('Add').onclick = () => selectEvent(record.events.length);
+    el('Close').onclick = () => {
+        if (!eventChanged() || window.confirm('Discard the changes to this event?')) closeEvent();
     };
+    function keepEvent(next) {
+        try {
+            const index = eventIndex;
+            const changed = !record.events[index] || eventChanged();
+            record.events[index] = currentEvent();
+            if (changed) markEdited();
+            if (next && index + 1 < record.events.length) openEvent(index + 1);
+            else closeEvent();
+        } catch (error) { message('EventStatus', error.message); }
+    }
+    el('Apply').onclick = () => keepEvent(false);
+    el('Next').onclick = () => keepEvent(true);
     el('Remove').onclick = () => {
         record.events.splice(eventIndex, 1);
         markEdited();
@@ -330,42 +460,302 @@
         };
     }
 
-    async function preview(filtered) {
-        const startMs = parseTime(el('PreviewFrom').value);
-        const endMs = Math.min(state.starter.runtimeMs, startMs + 30000);
-        const event = filtered ? currentEvent() : null;
-        if (event && (event.startMs >= endMs || event.endMs <= startMs)) throw Error('Move the preview so it overlaps the event.');
+    let clip = null, clipRequest = null, clipUrl = null, clipKey = '', playhead = 0, videoRequest = null;
+
+    function closeVideoPreview() {
+        videoRequest?.abort();
+        videoRequest = null;
+        clearVideo(el('Preview'));
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+    }
+
+    function closePreview() {
+        clipRequest?.abort();
+        clipRequest = null;
+        closeVideoPreview();
+        clearVideo(el('Clip'));
+        if (clipUrl) URL.revokeObjectURL(clipUrl);
+        clipUrl = null;
+        clipKey = '';
+        clip = null;
+    }
+
+    function closeEvent() {
         closePreview();
-        const request = previewRequest;
-        message('EventStatus', 'Preparing preview…');
-        const response = await api(playbackUrl() + '/preview', 'POST', {startMs, endMs, event});
-        const blob = await response.blob();
-        if (request !== previewRequest) return;
-        previewBase = startMs;
-        previewUrl = URL.createObjectURL(blob);
-        el('Preview').src = previewUrl;
-        show('Preview', true);
-        show('Markers', !filtered);
-        message('EventStatus', '');
-        await el('Preview').play().catch(() => {});
+        eventIndex = null;
+        show('Event', false);
+        show('EmptyInspector', true);
+        if (record) renderEvents();
+    }
+
+    function readWave(buffer) {
+        const pcm = new DataView(buffer);
+        const tag = offset => String.fromCharCode(...new Uint8Array(buffer, offset, 4));
+        let rate = 0;
+        for (let offset = 12; offset + 8 <= buffer.byteLength;) {
+            const kind = tag(offset);
+            const size = pcm.getUint32(offset + 4, true);
+            const start = offset + 8;
+            if (start + size > buffer.byteLength) break;
+            if (kind === 'fmt ' && size >= 16 && pcm.getUint16(start, true) === 1
+                && pcm.getUint16(start + 2, true) === 1 && pcm.getUint16(start + 14, true) === 16) {
+                rate = pcm.getUint32(start + 4, true);
+            }
+            if (kind === 'data' && rate > 0 && size >= 2)
+                return {buffer, pcm, rate, offset: start, count: Math.floor(size / 2)};
+            offset = start + size + (size % 2);
+        }
+        throw Error('This track did not produce a playable waveform.');
+    }
+
+    function drawWave() {
+        const canvas = el('Wave'), ratio = window.devicePixelRatio || 1;
+        const width = Math.round(canvas.clientWidth * ratio), height = Math.round(canvas.clientHeight * ratio);
+        if (!width || !height) return;
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        const bars = Math.max(1, Math.floor(width / (3 * ratio)));
+        const middle = height / 2 + height * .06;
+        ctx.fillStyle = '#36516b';
+        ctx.fillRect(0, middle, width, ratio);
+        if (!clip?.wave) return;
+        const {pcm, offset, count} = clip.wave;
+        const peaks = [];
+        for (let bar = 0; bar < bars; bar++) {
+            const from = Math.floor(bar * count / bars), to = Math.floor((bar + 1) * count / bars);
+            let peak = 0;
+            for (let i = from; i < to; i++) peak = Math.max(peak, Math.abs(pcm.getInt16(offset + i * 2, true)));
+            peaks.push(peak);
+        }
+        const max = Math.max(1500, ...peaks);
+        ctx.fillStyle = '#80a5c5';
+        peaks.forEach((peak, bar) => {
+            const half = Math.max(ratio, Math.sqrt(peak / max) * height * .36);
+            ctx.fillRect(bar * width / bars, middle - half, 1.5 * ratio, half * 2);
+        });
+    }
+
+    const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
+    const point = name => {
+        try { return parseTime(el(name).value); } catch { return null; }
+    };
+    function paintSelection() {
+        if (!clip) return;
+        const {start, end} = clip;
+        const percent = ms => clamp((ms - start) / (end - start) * 100, 0, 100);
+        const a = point('Start'), b = point('End');
+        show('Region', a !== null && b !== null && b > start && a < end && b > a);
+        if (!el('Region').hidden) {
+            el('Region').style.left = percent(a) + '%';
+            el('Region').style.right = (100 - percent(b)) + '%';
+        }
+        for (const [id, ms, low, high] of [['In', a, start, b === null ? end : Math.min(end, b - 1)],
+            ['Out', b, a === null ? start : Math.max(start, a + 1), end]]) {
+            const handle = el(id);
+            const value = ms ?? (id === 'In' ? start : end);
+            const position = percent(value);
+            handle.style.left = position + '%';
+            handle.style.transform = 'translateX(-' + position + '%)';
+            handle.disabled = !clip.wave || high < low;
+            handle.setAttribute('aria-valuemin', low);
+            handle.setAttribute('aria-valuemax', Math.max(low, high));
+            handle.setAttribute('aria-valuenow', clamp(value, low, Math.max(low, high)));
+            handle.setAttribute('aria-valuetext', ms === null ? 'Unset' : time(ms));
+            handle.title = (id === 'In' ? 'In' : 'Out') + (ms === null ? '' : ' · ' + time(ms));
+        }
+        message('ClipStart', time(start));
+        message('ClipEnd', time(end));
+        message('Cursor', time(playhead) + (a !== null && b !== null && b > a ? ' · ' + ((b - a) / 1000).toFixed(3) + ' s selected' : ''));
+        el('Head').style.left = percent(playhead) + '%';
+        el('Scrub').value = playhead - start;
+    }
+
+    function seek(ms, updateAudio = true) {
+        if (!clip) return;
+        playhead = clamp(Math.round(ms), clip.start, clip.end);
+        if (updateAudio && clipUrl) el('Clip').currentTime = (playhead - clip.start) / 1000;
+        paintSelection();
+    }
+
+    function setBoundary(name, ms) {
+        if (!clip) return;
+        const other = point(name === 'Start' ? 'End' : 'Start');
+        const low = name === 'End' && other !== null ? Math.max(clip.start, other + 1) : clip.start;
+        const high = name === 'Start' && other !== null ? Math.min(clip.end, other - 1) : clip.end;
+        if (high < low) return;
+        el('Clip').pause();
+        el(name).value = time(clamp(Math.round(ms), low, high));
+        paintSelection();
+    }
+
+    const fromPointer = event => {
+        const rect = el('Timeline').getBoundingClientRect();
+        return clip.start + clamp((event.clientX - rect.left) / rect.width, 0, 1) * (clip.end - clip.start);
+    };
+    for (const [id, boundary] of [['In', 'Start'], ['Out', 'End']]) {
+        const handle = el(id);
+        let pointer = null;
+        handle.onpointerdown = event => {
+            if (event.button !== 0 || !clip?.wave) return;
+            event.stopPropagation();
+            pointer = event.pointerId;
+            handle.setPointerCapture(pointer);
+        };
+        handle.onpointermove = event => {
+            if (pointer === event.pointerId && clip?.wave) setBoundary(boundary, fromPointer(event));
+        };
+        handle.onlostpointercapture = () => { pointer = null; };
+        handle.onkeydown = event => {
+            const delta = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[event.key];
+            if (!delta && !['Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const current = point(boundary) ?? playhead;
+            setBoundary(boundary, delta ? current + delta * (event.shiftKey ? 100 : 10) : event.key === 'Home' ? clip.start : clip.end);
+        };
+    }
+    el('Timeline').onpointerdown = event => {
+        if (clip?.wave && event.button === 0 && !event.target.closest('.cf-handle')) seek(fromPointer(event));
+    };
+    el('Scrub').oninput = () => { if (clip) seek(clip.start + Number(el('Scrub').value)); };
+    el('MarkStart').onclick = () => setBoundary('Start', playhead);
+    el('MarkEnd').onclick = () => setBoundary('End', playhead);
+    for (const boundary of ['Start', 'End']) {
+        el(boundary).oninput = () => { el('Clip').pause(); paintSelection(); };
+    }
+    el('Timeline').onkeydown = event => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const boundary = {i: 'Start', o: 'End'}[event.key.toLowerCase()];
+        if (boundary) { event.preventDefault(); setBoundary(boundary, playhead); }
+    };
+    new ResizeObserver(drawWave).observe(el('Timeline'));
+
+    async function loadClip(start, span = clip?.span || 11000) {
+        closePreview();
+        const runtime = state.starter.runtimeMs;
+        start = clamp(start, 0, Math.max(0, runtime - 100));
+        const end = Math.min(runtime, start + span);
+        clip = {start, end, span};
+        if (eventIndex === record.events.length && !eventChanged()
+            && ((point('End') ?? 0) <= start || (point('Start') ?? end) >= end)) {
+            const anchor = Math.min(start + 1000, end - 1);
+            el('Start').value = time(anchor);
+            el('End').value = time(Math.min(anchor + 1000, end));
+            initialEvent = eventSignature();
+        }
+        playhead = clamp((point('Start') ?? start) - 500, start, end);
+        el('PreviewFrom').value = time(start);
+        el('MovieSeek').max = Math.max(0, runtime - 100);
+        el('MovieSeek').value = start;
+        el('Scrub').max = end - start;
+        for (const id of ['Listen', 'Scrub', 'MarkStart', 'MarkEnd']) el(id).disabled = true;
+        el('Earlier').disabled = start === 0;
+        el('Later').disabled = end === runtime;
+        paintSelection();
+        drawWave();
+        const controller = new AbortController();
+        clipRequest = controller;
+        message('EventStatus', 'Loading audio clip…');
+        try {
+            const response = await api('CleanFin/Review/' + route() + '/clip', 'GET', undefined,
+                {startMs: start, endMs: end}, controller.signal);
+            const wave = readWave(await response.arrayBuffer());
+            if (controller.signal.aborted) return;
+            clip.wave = wave;
+            for (const id of ['Listen', 'Scrub', 'MarkStart', 'MarkEnd']) el(id).disabled = false;
+            drawWave();
+            paintSelection();
+            message('EventStatus', '');
+        } catch (error) {
+            if (!controller.signal.aborted) message('EventStatus', error.message);
+        }
+    }
+
+    async function listen() {
+        if (!clip?.wave) return;
+        const player = el('Clip');
+        if (!player.paused) { player.pause(); return; }
+        el('Preview').pause();
+        const {wave, start, end} = clip;
+        const mute = el('Audition').checked && el('Action').value === 'mute' ? currentEvent() : null;
+        const key = mute ? mute.startMs + '/' + mute.endMs : 'original';
+        if (clipKey !== key) {
+            const buffer = mute ? wave.buffer.slice(0) : wave.buffer;
+            if (mute) {
+                const sample = ms => clamp(Math.ceil((ms - start) * wave.rate / 1000), 0, wave.count);
+                new Uint8Array(buffer).fill(0, wave.offset + sample(mute.startMs) * 2, wave.offset + sample(mute.endMs) * 2);
+            }
+            if (clipUrl) URL.revokeObjectURL(clipUrl);
+            clipUrl = URL.createObjectURL(new Blob([buffer], {type:'audio/wav'}));
+            player.src = clipUrl;
+            clipKey = key;
+        }
+        player.loop = el('Loop').checked;
+        player.currentTime = playhead >= end - 20 ? 0 : (playhead - start) / 1000;
+        await player.play();
+    }
+    el('Listen').onclick = () => listen().catch(error => message('EventStatus', error.message));
+    for (const event of ['play', 'pause', 'ended', 'emptied']) {
+        el('Clip').addEventListener(event, () => message('Listen', el('Clip').paused ? 'Play' : 'Pause'));
+    }
+    el('Clip').ontimeupdate = () => {
+        if (clip && clipUrl) seek(clip.start + el('Clip').currentTime * 1000, false);
+    };
+    el('Audition').onchange = () => el('Clip').pause();
+    el('Loop').onchange = () => { el('Clip').loop = el('Loop').checked; };
+    el('Action').onchange = () => {
+        show('AuditionOption', el('Action').value === 'mute');
+        el('Clip').pause();
+    };
+    el('Earlier').onclick = () => loadClip(clip.start - Math.floor(clip.span * .75));
+    el('Later').onclick = () => loadClip(clip.start + Math.floor(clip.span * .75));
+    el('Jump').onclick = () => run('Jump', () => loadClip(parseTime(el('PreviewFrom').value)), 'EventStatus');
+    el('MovieSeek').oninput = () => { el('PreviewFrom').value = time(Number(el('MovieSeek').value)); };
+    el('MovieSeek').onchange = () => loadClip(Number(el('MovieSeek').value));
+
+    async function preview(filtered) {
+        const {start: startMs, end: endMs} = clip;
+        const event = filtered ? currentEvent() : null;
+        if (event && (event.startMs >= endMs || event.endMs <= startMs)) throw Error('Load a clip that overlaps the event.');
+        closeVideoPreview();
+        const controller = new AbortController();
+        videoRequest = controller;
+        message('EventStatus', 'Preparing video preview…');
+        try {
+            const response = await api(playbackUrl() + '/preview', 'POST', {startMs, endMs, event}, undefined, controller.signal);
+            const blob = await response.blob();
+            if (controller.signal.aborted) return;
+            previewUrl = URL.createObjectURL(blob);
+            el('Clip').pause();
+            el('Preview').src = previewUrl;
+            el('Preview').onkeydown = event => {
+                if (filtered || event.ctrlKey || event.metaKey || event.altKey) return;
+                const boundary = {i:'Start', o:'End'}[event.key.toLowerCase()];
+                if (boundary) {
+                    event.preventDefault();
+                    setBoundary(boundary, startMs + el('Preview').currentTime * 1000);
+                }
+            };
+            show('Preview', true);
+            message('EventStatus', '');
+            await el('Preview').play().catch(() => {});
+        } catch (error) {
+            if (!controller.signal.aborted) throw error;
+        }
     }
     el('Original').onclick = () => run('Original', () => preview(false), 'EventStatus');
     el('Filtered').onclick = () => run('Filtered', () => preview(true), 'EventStatus');
-    for (const boundary of ['Start', 'End']) {
-        el('Mark' + boundary).onclick = () => {
-            el(boundary).value = time(Math.min(state.starter.runtimeMs, previewBase + Math.round(el('Preview').currentTime * 1000)));
-        };
-    }
-    el('Preview').onkeydown = event => {
-        if (el('Markers').hidden || event.altKey || event.ctrlKey || event.metaKey) return;
-        const boundary = {i: 'Start', o: 'End'}[event.key.toLowerCase()];
-        if (boundary) { event.preventDefault(); el('Mark' + boundary).click(); }
-    };
 
     async function loadTrack() {
         closePlayback();
         closeEvent();
+        clearTimeout(analysisPoll);
+        currentAnalysis = null;
         el('Matches').replaceChildren();
+        message('LookupStatus', '');
+        message('DetectionStatus', '');
+        showDetection(false);
         show('Workspace', false);
         record = null;
         state = null;
@@ -375,11 +765,13 @@
         const data = await json(libraryUrl());
         state = data;
         show('Workspace', true);
-        show('Legacy', Boolean(data.draft));
+        setupDetection();
         edit(data.stored?.record, data.stored
             ? (data.bindingMatches ? data.stored.source : 'The media file changed. Review and verify this record again.')
             : 'No saved record for this version and audio track.', false);
         message('Status', '');
+        if (!data.stored) run('Find', findRecords, 'LookupStatus');
+        pollAnalysis();
     }
     function loadAudio() {
         const source = sources.find(x => x.id === el('Source').value);
@@ -439,7 +831,6 @@
     el('Audio').onchange = () => changeSelection('Audio', loadTrack);
 
     el('New').onclick = () => { if (discard()) edit(state.starter, 'Manual draft'); };
-    el('Legacy').onclick = () => { if (discard()) edit(state.draft, 'Imported detection draft. Check each event against your copy.'); };
     el('Import').onclick = () => el('ImportFile').click();
     el('ImportFile').onchange = async () => {
         const file = el('ImportFile').files[0];
@@ -461,13 +852,22 @@
     async function findRecords() {
         const path = libraryUrl(), active = state, list = el('Matches');
         list.replaceChildren();
-        message('Status', 'Checking metadata providers…');
-        const rows = await json(path + '/providers');
+        message('LookupStatus', 'Checking metadata providers…');
+        let rows;
+        try { rows = await json(path + '/providers'); }
+        catch (error) {
+            if (active === state) {
+                message('LookupStatus', error.message);
+                showDetection(true);
+            }
+            return;
+        }
         if (active !== state) return;
         let count = 0;
         for (const provider of rows) {
             if (provider.error) {
                 const li = document.createElement('li');
+                li.className = 'cf-muted';
                 li.textContent = provider.name + ' · ' + provider.error;
                 list.append(li);
             }
@@ -487,9 +887,185 @@
                 list.append(li);
             }
         }
-        message('Status', count ? '' : (rows.length ? 'No compatible records found.' : 'Enable a metadata provider or start a manual record.'));
+        message('LookupStatus', count ? count + (count === 1 ? ' compatible record' : ' compatible records') + ' found.'
+            : !rows.length ? 'No metadata providers are enabled.' : rows.every(provider => provider.error)
+                ? 'The databases could not be checked.' : rows.some(provider => provider.error)
+                ? 'No records found in the catalogs that responded.' : 'No compatible database record for this track.');
+        if (!count) showDetection(true);
     }
-    el('Find').onclick = () => run('Find', findRecords);
+    el('Find').onclick = () => run('Find', findRecords, 'LookupStatus');
+
+    let analysisPoll = null, currentAnalysis = null, detectionBusy = false, modelOperation = false, models = [];
+    const modelUrl = () => 'CleanFin/Hybrid/models/' + el('Model').value;
+    const normalizedId = id => (id ?? '').replaceAll('-', '').toLowerCase();
+
+    function showDetection(visible) {
+        show('Fallback', visible);
+        el('ShowDetection').setAttribute('aria-expanded', String(visible));
+    }
+
+    function setupDetection() {
+        const {subtitles = []} = sources.find(source => source.id === el('Source').value) || {};
+        const english = subtitles.filter(track => track.language === 'eng' || track.language === 'und')
+            .sort((a, b) => Number(a.forced) - Number(b.forced) || Number(b.language === 'eng') - Number(a.language === 'eng'));
+        const supported = ['eng', 'und'].includes(state.starter.audioLanguage);
+        choices(el('Subtitle'), english.length ? english.map(track => [track.index, track.label]) : [['', 'No English text subtitles']]);
+        el('Detect').disabled = !supported || !english.length;
+        el('Subtitle').disabled = !supported || !english.length;
+        show('Draft', Boolean(state.draft));
+        message('DetectionHint', supported
+            ? english.length ? 'Choose matching English subtitles, then review the suggested mute ranges.'
+                : 'Add an English text subtitle track in Jellyfin to detect profanity, or start a manual record.'
+            : 'Detection currently supports English audio. You can still import or mark segments manually.');
+        syncModelButtons();
+    }
+
+    function openDetectionDraft(draft, description) {
+        edit({...draft, edition: record?.edition || state.stored?.record.edition || draft.edition}, description);
+        if (draft.events.length) openEvent(0);
+        else message('DetectionStatus', 'No matching words found in this subtitle track. You can add events manually.');
+    }
+
+    el('ShowDetection').onclick = () => showDetection(el('Fallback').hidden);
+    el('Draft').onclick = () => {
+        if (state.draft && discard()) openDetectionDraft(state.draft, 'Detection draft · Review the suggested timings');
+    };
+    el('Detect').onclick = async () => {
+        if (detectionBusy || !discard()) return;
+        const active = state, track = el('Subtitle').value, path = libraryUrl(), before = reviewSignature();
+        const [item, source] = route().split('/');
+        if (track === '') return;
+        detectionBusy = true;
+        el('Detect').disabled = true;
+        message('DetectionStatus', 'Checking the selected subtitles…');
+        try {
+            const subtitles = await api('Videos/' + item + '/' + normalizedId(source) + '/Subtitles/' + track + '/0/Stream.srt');
+            if (active !== state) return;
+            const draft = await json(path + '/detect', 'POST', {subtitleText: await subtitles.text()});
+            if (active !== state) return;
+            state.draft = draft;
+            message('DetectionStatus', draft.events.length ? draft.events.length + ' events detected. Review them below.' : '');
+            setupDetection();
+            if (before === reviewSignature()) openDetectionDraft(draft, 'Detection draft · Review the suggested timings');
+            else message('DetectionStatus', 'Detection is ready. Open the draft after saving your edits.');
+        } catch (error) {
+            if (active === state) message('DetectionStatus', error.message);
+        } finally {
+            detectionBusy = false;
+            if (active === state) setupDetection();
+        }
+    };
+
+    function syncModelButtons() {
+        const model = models.find(row => field(row, 'id') === el('Model').value);
+        const installed = model && field(model, 'installed');
+        const running = field(currentAnalysis || {}, 'state') === 'running';
+        el('InstallModel').disabled = modelOperation || running || !model || installed;
+        el('DeleteModel').disabled = modelOperation || running || !installed;
+        el('Refine').disabled = modelOperation || running || !installed || !state?.draft?.events.length;
+        message('ModelStatus', model ? installed ? 'Installed · ' + Math.round(field(model, 'bytes') / 1000000) + ' MB'
+            : 'Download the selected model to refine matching words.' : 'Model status has not loaded.');
+    }
+
+    async function listModels() {
+        try {
+            models = await json('CleanFin/Hybrid/models');
+            syncModelButtons();
+        } catch (error) { message('ModelStatus', error.message); }
+    }
+
+    el('Refinement').ontoggle = () => {
+        if (el('Refinement').open) listModels();
+    };
+    el('Model').onchange = syncModelButtons;
+    for (const [id, method] of [['InstallModel', 'PUT'], ['DeleteModel', 'DELETE']]) {
+        el(id).onclick = async () => {
+            if (method === 'DELETE' && !window.confirm('Remove this model from the server?')) return;
+            const url = modelUrl();
+            modelOperation = true;
+            syncModelButtons();
+            message('ModelStatus', method === 'PUT' ? 'Downloading model…' : 'Removing model…');
+            try { await api(url, method); await listModels(); }
+            catch (error) { message('DetectionStatus', error.message); }
+            finally { modelOperation = false; syncModelButtons(); }
+        };
+    }
+
+    function matchesAnalysis(job) {
+        if (!state || !job) return false;
+        const [item, source, audio] = route().split('/');
+        return normalizedId(field(job, 'item')) === normalizedId(item)
+            && normalizedId(field(job, 'source')) === normalizedId(source) && Number(field(job, 'audio')) === Number(audio);
+    }
+
+    function showAnalysis(job) {
+        currentAnalysis = job;
+        const running = field(job || {}, 'state') === 'running';
+        const match = matchesAnalysis(job);
+        show('StopRefine', running && match);
+        show('RefineProgress', running && match);
+        syncModelButtons();
+        if (!match) return;
+        el('RefineProgress').max = Math.max(1, field(job, 'total'));
+        el('RefineProgress').value = field(job, 'done');
+        const status = field(job, 'state');
+        if (running) message('DetectionStatus', 'Refining word timing… ' + field(job, 'done') + ' / ' + field(job, 'total'));
+        if (status === 'failed') message('DetectionStatus', field(job, 'error') || 'Timing refinement failed.');
+        if (status === 'cancelled') message('DetectionStatus', 'Timing refinement cancelled.');
+    }
+
+    async function pollAnalysis(loadResult = false) {
+        clearTimeout(analysisPoll);
+        const active = state;
+        try {
+            const response = await api('CleanFin/Hybrid/job');
+            const job = response.status === 204 ? null : await response.json();
+            if (active !== state) return;
+            showAnalysis(job);
+            const status = field(job || {}, 'state');
+            if (status === 'running') {
+                analysisPoll = setTimeout(() => pollAnalysis(loadResult), 1250);
+            } else if (matchesAnalysis(job) && status === 'completed') {
+                const data = await json(libraryUrl());
+                if (active !== state || !data.draft) return;
+                state.draft = data.draft;
+                setupDetection();
+                const unchanged = !record || (!dirty && eventIndex === null) || (record === submittedRecord && submittedSignature === reviewSignature());
+                message('DetectionStatus', field(job, 'refined') + ' timings refined. ' + (!loadResult || !unchanged ? 'Open the updated detection draft to review it.' : 'Review the updated draft below.'));
+                if (loadResult && unchanged) openDetectionDraft(data.draft, 'Refined detection draft · Review the suggested timings');
+            }
+        } catch (error) {
+            if (active === state) message('DetectionStatus', error.message);
+        }
+    }
+
+    let submittedRecord = null, submittedSignature = null;
+    const reviewSignature = () => JSON.stringify([record, el('Edition').value, el('Verified').checked,
+        el('Coverage').checked, eventIndex, eventIndex !== null ? eventSignature() : null]);
+    el('Refine').onclick = async () => {
+        const active = state;
+        if (!discard()) return;
+        const [item, source, audio] = route().split('/');
+        submittedRecord = record;
+        submittedSignature = reviewSignature();
+        modelOperation = true;
+        syncModelButtons();
+        try {
+            const job = await json('CleanFin/Hybrid/' + item + '/refine', 'POST', {source, audio: Number(audio), model:el('Model').value});
+            if (active !== state) return;
+            showAnalysis(job);
+            await pollAnalysis(true);
+        } catch (error) {
+            if (active === state) message('DetectionStatus', error.message);
+        } finally {
+            modelOperation = false;
+            syncModelButtons();
+        }
+    };
+    el('StopRefine').onclick = () => run('StopRefine', async () => {
+        if (matchesAnalysis(currentAnalysis)) await api('CleanFin/Hybrid/job/' + field(currentAnalysis, 'id') + '/cancel', 'POST');
+    }, 'DetectionStatus');
+
 
     el('Save').onclick = () => run('Save', async () => {
         if (eventIndex !== null) throw Error('Keep or close the open event before saving.');
@@ -505,8 +1081,8 @@
         if (active !== state) return;
         state = {...state, stored: saved, bindingMatches: true};
         edit(saved.record, saved.source, false);
-        message('Status', 'Record saved.');
-    });
+        message('SaveStatus', 'Record saved.');
+    }, 'SaveStatus');
     el('Export').onclick = () => {
         const saved = state.stored.record;
         const url = URL.createObjectURL(new Blob([JSON.stringify(saved, null, 2) + '\n'], {type: 'application/json'}));
@@ -620,6 +1196,28 @@
         await ApiClient.updatePluginConfiguration(plugin, configuration);
         message('ProviderStatus', 'Providers saved.');
     }, 'ProviderStatus');
+    el('SettingsButton').onclick = () => {
+        const open = el('Settings').hidden;
+        show('Settings', open);
+        el('SettingsButton').setAttribute('aria-expanded', String(open));
+    };
+
+    el('Hls').onsubmit = async event => {
+        event.preventDefault();
+        const submit = event.submitter;
+        if (submit) submit.disabled = true;
+        try {
+            const configuration = await ApiClient.getPluginConfiguration(plugin);
+            for (const input of el('Hls').querySelectorAll('input')) {
+                configuration[input.name] = input.type === 'checkbox' ? input.checked
+                    : input.type === 'number' ? Number(input.value) : input.value.trim();
+            }
+            await ApiClient.updatePluginConfiguration(plugin, configuration);
+            message('HlsStatus', 'HLS settings saved.');
+        } catch (error) { message('HlsStatus', error.message); }
+        finally { if (submit) submit.disabled = false; }
+    };
+
     page.addEventListener('pageshow', async () => {
         if (providersLoaded) return;
         try {
@@ -629,10 +1227,18 @@
                 Name: field(provider, 'name'), ManifestUrl: field(provider, 'manifestUrl'), Enabled: field(provider, 'enabled') !== false
             }));
             providersLoaded = true;
+            for (const input of el('Hls').querySelectorAll('input')) {
+                if (input.type === 'checkbox') input.checked = Boolean(field(config, input.name));
+                else input.value = field(config, input.name) ?? '';
+            }
             renderProviders();
         } catch (error) { message('ProviderStatus', 'Provider settings could not be loaded.'); }
     });
-    page.addEventListener('pagehide', () => { closePreview(); closePlayback(); });
+    page.addEventListener('pagehide', () => {
+        clearTimeout(analysisPoll);
+        closeEvent();
+        closePlayback();
+    });
 })();
 </script>
 </div>

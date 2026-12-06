@@ -11,6 +11,7 @@ public sealed class LibraryController(MediaSelections media) : ControllerBase
     private static JsonResult Json(object value) => new(value, RecordEngine.Json);
 
     public sealed record SaveRequest(Guid? ExpectedVersion, bool Verified, PortableRecord Record);
+    public sealed record DetectionRequest(string SubtitleText);
     public sealed record DownloadRequest(string ManifestUrl, string Path);
 
     [HttpGet("{item:guid}/sources")]
@@ -27,7 +28,7 @@ public sealed class LibraryController(MediaSelections media) : ControllerBase
         {
             var selection = media.Resolve(item, source, audio);
             var stored = LocalRecordStore.Read(item, source, audio);
-            var draft = stored is null ? LegacyDraft(item, source, audio, selection) : null;
+            var draft = DetectionDraft(item, source, audio, selection);
             var starter = new PortableRecord(1, 1, selection.Identity.Title, selection.Identity.TmdbId, selection.Identity.ImdbId,
                 "", selection.Identity.RuntimeMs, selection.Track.Language, []);
             return Json(new { starter, stored, draft, bindingMatches = stored?.Binding == selection.Binding });
@@ -96,17 +97,44 @@ public sealed class LibraryController(MediaSelections media) : ControllerBase
         { return BadRequest("The record could not be downloaded. Check the provider and try again."); }
     }
 
-    private static PortableRecord? LegacyDraft(Guid item, Guid source, int audio, MediaSelection selection)
+    [HttpPost("{item:guid}/{source:guid}/{audio:int}/detect")]
+    [RequestSizeLimit(4_000_000)]
+    public IActionResult Detect(Guid item, Guid source, int audio, DetectionRequest request)
     {
         try
         {
-            var old = RecordEngine.Load(item);
-            if (old.MediaSourceId != source || old.AudioStreamIndex != audio) return null;
-            return new PortableRecord(1, old.RecordRevision, selection.Identity.Title, selection.Identity.TmdbId,
-                selection.Identity.ImdbId, "Unknown edition", selection.Identity.RuntimeMs, selection.Track.Language,
-                old.Events.Where(e => e.EndMs <= selection.Identity.RuntimeMs)
-                    .Select(e => new FilterRange(e.StartMs, e.EndMs, "mute", e.ContentId)).ToArray());
+            var selection = media.Resolve(item, source, audio);
+            if (selection.Track.Language is not ("eng" or "und"))
+                return BadRequest("Profanity detection currently supports English audio.");
+            if (string.IsNullOrWhiteSpace(request.SubtitleText)) return BadRequest("This subtitle track is empty.");
+            var draft = new FilteringRecord
+            {
+                ItemId = item, MediaSourceId = source, AudioStreamIndex = audio,
+                DictionaryVersion = RecordEngine.DictionaryVersion, AnalyzerVersion = "subtitle-1",
+                Events = SubtitleScanner.Scan(request.SubtitleText, RecordEngine.Words)
+            };
+            RecordEngine.SaveAnalysis(draft, selection.Binding);
+            return Json(ToPortable(draft, selection));
+        }
+        catch (FormatException e) { return BadRequest(e.Message); }
+    }
+
+    private static PortableRecord? DetectionDraft(Guid item, Guid source, int audio, MediaSelection selection)
+    {
+        try
+        {
+            var draft = RecordEngine.LoadAnalysis(item, source, audio, selection.Binding);
+            return draft is null ? null : ToPortable(draft, selection);
         }
         catch (Exception e) when (e is IOException or FormatException or System.Text.Json.JsonException) { return null; }
     }
+
+    private static PortableRecord ToPortable(FilteringRecord record, MediaSelection selection) =>
+        new(1, record.RecordRevision, selection.Identity.Title, selection.Identity.TmdbId, selection.Identity.ImdbId,
+            "", selection.Identity.RuntimeMs, selection.Track.Language,
+            record.Events.Where(e => e.EndMs <= selection.Identity.RuntimeMs)
+                .Select(e => new FilterRange(e.StartMs, e.EndMs, "mute", "language", Censor(e.ContentId))).ToArray());
+
+    private static string Censor(string id) => string.Join(' ', id["language.en.".Length..].Split('-')
+        .Select(word => word.Length > 2 ? word[0] + new string('*', word.Length - 2) + word[^1] : word));
 }

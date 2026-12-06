@@ -8,7 +8,7 @@ using MediaBrowser.Model.Entities;
 
 namespace Jellyfin.Plugin.CleanFin;
 
-internal sealed record MediaSelection(MediaIdentity Identity, AudioTrack Track, string Path, int VideoIndex, string Binding, long Size, DateTime LastWriteUtc)
+internal sealed record MediaSelection(MediaIdentity Identity, AudioTrack Track, string Path, int AudioOrdinal, string Binding, long Size, DateTime LastWriteUtc, bool HasCenterChannel = false)
 {
     public bool FileMatches()
     {
@@ -17,12 +17,13 @@ internal sealed record MediaSelection(MediaIdentity Identity, AudioTrack Track, 
     }
 }
 
-public sealed record LibrarySource(Guid Id, string Name, long RuntimeMs, AudioTrack[] Tracks);
+public sealed record SubtitleTrack(int Index, string Language, string Label, bool Forced);
+public sealed record LibrarySource(Guid Id, string Name, long RuntimeMs, AudioTrack[] Tracks, SubtitleTrack[] Subtitles);
 
 public sealed class MediaSelections(ILibraryManager library, IMediaSourceManager sources)
 {
     public LibrarySource[] List(Guid itemId) => LocalSources(Item(itemId))
-        .Select(s => new LibrarySource(Guid.Parse(s.Id), s.Name ?? "Video version", Runtime(s), Tracks(s)))
+        .Select(s => new LibrarySource(Guid.Parse(s.Id), s.Name ?? "Video version", Runtime(s), Tracks(s), Subtitles(s)))
         .Where(s => s.Tracks.Length > 0)
         .ToArray();
 
@@ -33,6 +34,10 @@ public sealed class MediaSelections(ILibraryManager library, IMediaSourceManager
             ?? throw new FormatException("Select a local video version.");
         var track = Tracks(source).FirstOrDefault(t => t.Index == audioIndex)
             ?? throw new FormatException("Select an embedded audio track.");
+        // Jellyfin may number sidecars together with embedded streams. FFmpeg opens only the media file.
+        var embeddedAudio = EmbeddedAudio(source).ToList();
+        var audioOrdinal = embeddedAudio.FindIndex(s => s.Index == audioIndex);
+        var audio = embeddedAudio[audioOrdinal];
         var video = source.MediaStreams.First(s => s.Type == MediaStreamType.Video && !s.IsExternal && s.Index >= 0);
         var file = new FileInfo(source.Path);
         var runtime = Runtime(source);
@@ -44,7 +49,7 @@ public sealed class MediaSelections(ILibraryManager library, IMediaSourceManager
         var lastWrite = file.LastWriteTimeUtc;
         var key = FormattableString.Invariant($"{file.FullName}\n{size}\n{lastWrite.Ticks}\n{runtime}\n{video.Index}\n{track.Index}\n{track.Language}");
         var binding = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        return new MediaSelection(identity, track, file.FullName, video.Index, binding, size, lastWrite);
+        return new MediaSelection(identity, track, file.FullName, audioOrdinal, binding, size, lastWrite, audio.Channels >= 3 && audio.ChannelLayout?.Contains("5.1", StringComparison.Ordinal) == true);
     }
 
     private BaseItem Item(Guid itemId)
@@ -63,9 +68,17 @@ public sealed class MediaSelections(ILibraryManager library, IMediaSourceManager
 
     private static long Runtime(MediaSourceInfo source) => (source.RunTimeTicks ?? 0) / TimeSpan.TicksPerMillisecond;
 
-    private static AudioTrack[] Tracks(MediaSourceInfo source) => source.MediaStreams
+    private static SubtitleTrack[] Subtitles(MediaSourceInfo source) => source.MediaStreams
+        .Where(s => s.Type == MediaStreamType.Subtitle && s.IsTextSubtitleStream && s.Index >= 0)
+        .Select(s => new SubtitleTrack(s.Index, PortableRecord.NormalizeLanguage(s.Language),
+            s.DisplayTitle ?? "Track " + s.Index.ToString(CultureInfo.InvariantCulture), s.IsForced))
+        .ToArray();
+
+    private static IEnumerable<MediaStream> EmbeddedAudio(MediaSourceInfo source) => source.MediaStreams
         .Where(s => s.Type == MediaStreamType.Audio && !s.IsExternal && s.Index >= 0)
-        .OrderBy(s => s.Index)
+        .OrderBy(s => s.Index);
+
+    private static AudioTrack[] Tracks(MediaSourceInfo source) => EmbeddedAudio(source)
         .Select(s => new AudioTrack(s.Index, PortableRecord.NormalizeLanguage(s.Language), s.DisplayTitle ?? "Track " + s.Index.ToString(CultureInfo.InvariantCulture)))
         .ToArray();
 }
