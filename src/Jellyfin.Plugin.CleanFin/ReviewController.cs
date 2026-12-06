@@ -60,7 +60,7 @@ public sealed class ReviewController(ILibraryManager library, IMediaEncoder enco
             await stderr;
             if(process.ExitCode!=0||!System.IO.File.Exists(temp))return BadRequest("Audio extraction failed.");
             Response.Headers["Cache-Control"]="no-store";
-            return File(await System.IO.File.ReadAllBytesAsync(temp,ct),"audio/wav");
+            return Ok(new { audioBase64=Convert.ToBase64String(await System.IO.File.ReadAllBytesAsync(temp,ct)), contentType="audio/wav" });
         }catch(IOException){return BadRequest("Preview unavailable.");}catch(FormatException ex){return BadRequest(ex.Message);}
         finally{try{System.IO.File.Delete(temp);}finally{PreviewGate.Release();}}
     }
