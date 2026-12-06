@@ -1,56 +1,640 @@
-<!DOCTYPE html><html><body>
+<!DOCTYPE html>
+<html>
+<body>
 <div id="cleanFinPage" data-role="page" class="page type-interior pluginConfigurationPage">
-<div data-role="content"><div class="content-primary">
-<h2>CleanFin</h2><p>Media filtering · v0.0.8.1</p><p>Experimental HLS audio muting. Do not rely on this version for parental controls.</p>
-<details><summary>Advanced playback settings</summary><form id="cleanFinForm"><label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="cleanFinDiagnostics"/><span>Enable playback diagnostics in Jellyfin server logs</span></label><label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="audioProbe"/><span>Enable experimental audio transcoding probe</span></label><div class="inputContainer"><label for="testUser">Test user GUID</label><input id="testUser" is="emby-input" type="text"/></div><div class="inputContainer"><label for="testItem">Test movie or episode GUID</label><input id="testItem" is="emby-input" type="text"/></div><label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="muteEnabled"/><span>Enable experimental HLS muting</span></label><div class="inputContainer"><label for="intervals">Mute intervals (seconds, start-end separated by commas)</label><input id="intervals" is="emby-input" type="text"/></div><label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="localRecord"/><span>Use local filtering record instead of test intervals</span></label><div class="inputContainer"><label>Padding before (ms)</label><input id="before" is="emby-input" type="number" min="0" max="1000" value="100"/></div><div class="inputContainer"><label>Padding after (ms)</label><input id="after" type="number" min="0" max="1000" value="100"/></div><button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button></form></details><hr/><h2>Media analysis</h2><h3>1. Fast subtitle scan</h3><p>Fast method: relies entirely on subtitles. Incorrect, incomplete, censored or unsynchronized subtitles produce inaccurate or incomplete filtering. Hybrid analysis inherits these coverage limits. Media without usable subtitles requires future full audio analysis. Choose matching English audio and subtitles. Scans replace the local record; results are unreviewed.</p><div class="inputContainer"><input is="emby-input" id="searchMedia" placeholder="Search movies or episodes"/><button is="emby-button" type="button" id="searchBtn">Search</button></div><label>Media</label><select is="emby-select" id="mediaPick"></select><label>Media source</label><select is="emby-select" id="sourcePick"></select><label>Audio track</label><select is="emby-select" id="audioPick"></select><label>Subtitle track</label><select is="emby-select" id="subPick"></select><label>Test user</label><select is="emby-select" id="userPick"></select><button is="emby-button" type="button" id="scanBtn" class="raised">Scan and save record</button><hr/><h3>2. Optional word-level refinement</h3><p>Choose Whisper or forced alignment. Alignment requires a fresh subtitle scan and downloads its own runtime only on installation. Models run locally on the server. Install one or more, then select one for refinement. English only. Existing subtitle records remain usable without models.</p><select is="emby-select" id="modelPick"><option value="alignment.en">Forced alignment — English (experimental, Linux x64)</option><option value="tiny.en">Tiny English — lightweight</option><option value="base.en" selected>Base English — balanced</option><option value="small.en">Small English — accuracy</option></select><p id="modelStatus"></p><button is="emby-button" type="button" id="installModel">Install model</button><button is="emby-button" type="button" id="deleteModel">Delete model</button><button is="emby-button" type="button" id="testEngine">Test speech recognition engine</button><button is="emby-button" type="button" id="refineBtn" class="raised">Refine saved record</button><p>Refinement uses two seconds of context and retains unmatched subtitle cues. Analysis runs in the background; you may leave this page.</p><progress id="jobProgress" max="1" value="0" style="width:100%"></progress><button is="emby-button" type="button" id="cancelJob">Cancel analysis</button><p id="scanStatus" role="status"></p><h2>Review filtering events</h2><p>Listen to the original or proposed muted segment. Preview uses mono audio and does not include global padding. Rescanning replaces manual edits.</p><button is="emby-button" type="button" id="reviewLoad">Load saved events</button><div id="results"></div><div id="reviewPanel" hidden style="padding:1em;border:1px solid #777;border-radius:8px"><h3 id="reviewTitle"></h3><label>Mute start (milliseconds)<input id="reviewStart" type="number" step="10" style="width:100%;box-sizing:border-box;background:transparent;color:inherit;border:1px solid #777;border-radius:4px;padding:.6em"/></label><label>Mute end (milliseconds)<input id="reviewEnd" type="number" step="10" style="width:100%"/></label><button is="emby-button" type="button" id="previewOriginal" class="raised">Original audio</button><button is="emby-button" type="button" id="previewFiltered" class="raised">Filtered audio</button><audio id="reviewAudio" controls style="width:100%"></audio><button is="emby-button" type="button" id="reviewSave" class="raised button-submit">Save verified event</button><p id="reviewStatus" role="status"></p></div><details><summary>Advanced raw record editor (uncensored identifiers)</summary><h3>Local record editor (JSON)</h3><p>Uses the test item GUID above. Manual records are unreviewed. Specify the exact media source and audio stream index.</p><textarea id="recordJson" rows="14" style="width:100%;box-sizing:border-box;background:transparent;color:inherit;border:1px solid #777"></textarea><button type="button" id="loadRecord">Load record</button> <button type="button" id="saveRecord">Save record</button></details><p id="cleanFinStatus" role="status"></p>
-</div></div><script type="text/javascript">
-(function(){const id='9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35';const page=document.getElementById('cleanFinPage');const status=page.querySelector('#cleanFinStatus');const checkbox=page.querySelector('#cleanFinDiagnostics');
-page.addEventListener('pageshow',async()=>{try{const c=await ApiClient.getPluginConfiguration(id);checkbox.checked=c.DiagnosticsEnabled===true;page.querySelector('#localRecord').checked=c.UseLocalRecord===true;page.querySelector('#before').value=c.PaddingBeforeMs??100;page.querySelector('#after').value=c.PaddingAfterMs??100;page.querySelector('#muteEnabled').checked=c.MuteEnabled===true;page.querySelector('#intervals').value=c.MuteIntervals||'10-15,30-35,50-55';page.querySelector('#audioProbe').checked=c.AudioProbeEnabled===true;page.querySelector('#testUser').value=c.TestUserId||'';page.querySelector('#testItem').value=c.TestItemId||'';status.textContent='Configuration loaded.';}catch(e){status.textContent='Load failed: '+e;}});
-page.querySelector('#cleanFinForm').addEventListener('submit',async e=>{e.preventDefault();try{const c=await ApiClient.getPluginConfiguration(id);c.DiagnosticsEnabled=checkbox.checked;c.UseLocalRecord=page.querySelector('#localRecord').checked;c.PaddingBeforeMs=Number(page.querySelector('#before').value);c.PaddingAfterMs=Number(page.querySelector('#after').value);c.MuteEnabled=page.querySelector('#muteEnabled').checked;c.MuteIntervals=page.querySelector('#intervals').value.trim();c.AudioProbeEnabled=page.querySelector('#audioProbe').checked;c.TestUserId=page.querySelector('#testUser').value.trim();c.TestItemId=page.querySelector('#testItem').value.trim();await ApiClient.updatePluginConfiguration(id,c);status.textContent='Configuration saved.';}catch(e){status.textContent='Save failed: '+e;}});const recordUrl=()=>ApiClient.getUrl('CleanFin/Records/'+page.querySelector('#testItem').value.trim());
-page.querySelector('#loadRecord').addEventListener('click',async()=>{try{const r=await ApiClient.ajax({type:'GET',url:recordUrl(),dataType:'json'});page.querySelector('#recordJson').value=JSON.stringify(r,null,2);status.textContent='Record loaded.';}catch(e){status.textContent='Record load failed or missing.';}});
-page.querySelector('#saveRecord').addEventListener('click',async()=>{try{const r=JSON.parse(page.querySelector('#recordJson').value);await ApiClient.ajax({type:'PUT',url:recordUrl(),data:JSON.stringify(r),contentType:'application/json',dataType:'json'});status.textContent='Record saved.';}catch(e){status.textContent='Record save failed: '+(e.status||'')+' '+(typeof e.text==='function'?await e.text():String(e));}});
-const el=x=>page.querySelector('#'+x);
-const get=(path,params)=>ApiClient.ajax({type:'GET',url:ApiClient.getUrl(path,params),dataType:'json'});
-const val=(o,k)=>o[k]??o[k[0].toLowerCase()+k.slice(1)];
-function options(node,items){node.replaceChildren();for(const [value,label] of items){const opt=document.createElement('option');opt.value=value;opt.textContent=label;node.append(opt);}}
-let sources=[];
-function tracks(){const src=sources.find(s=>val(s,'Id')===el('sourcePick').value);const streams=src?val(src,'MediaStreams')||[]:[];for(const [id,type] of [['audioPick','Audio'],['subPick','Subtitle']])options(el(id),streams.filter(s=>val(s,'Type')===type&&(type!=='Subtitle'||val(s,'IsTextSubtitleStream')===true)).map(s=>[val(s,'Index'),val(s,'DisplayTitle')||[val(s,'Language'),val(s,'Codec'),val(s,'Index')].join(' ')]));}
-el('sourcePick').addEventListener('change',tracks);
-async function media(){const item=el('mediaPick').value;if(!item)return;const data=await get('Items/'+item,{Fields:'MediaSources'});sources=val(data,'MediaSources')||[];options(el('sourcePick'),sources.map(s=>[val(s,'Id'),val(s,'Name')||val(s,'Id')]));tracks();el('testItem').value=item;}
-el('mediaPick').addEventListener('change',()=>media().catch(()=>el('scanStatus').textContent='Could not load media tracks.'));
-el('searchBtn').addEventListener('click',async()=>{try{const data=await get('Items',{Recursive:true,IncludeItemTypes:'Movie,Episode',SearchTerm:el('searchMedia').value,Limit:50});options(el('mediaPick'),(val(data,'Items')||[]).map(i=>[val(i,'Id'),[val(i,'SeriesName'),val(i,'Name'),val(i,'ProductionYear')].filter(Boolean).join(' — ')]));await media();}catch(e){el('scanStatus').textContent='Media search failed.';}});
-page.addEventListener('pageshow',async()=>{try{const users=await get('Users');options(el('userPick'),users.map(u=>[val(u,'Id'),val(u,'Name')]));const current=el('testUser').value.replace(/-/g,'').toLowerCase();for(const o of el('userPick').options)if(o.value.replace(/-/g,'').toLowerCase()===current)el('userPick').value=o.value;}catch(e){el('scanStatus').textContent='Could not load users.';}});
-el('userPick').addEventListener('change',()=>el('testUser').value=el('userPick').value);
-function censored(id){return id.replace(/^language\.en\./,'').split('-').map(w=>w.length>2?w[0]+'*'.repeat(w.length-2)+w[w.length-1]:w).join(' ');}
-let reviewRecord=null,reviewIndex=-1,previewUrl=null;
-function clearPreview(){el('reviewAudio').pause();el('reviewAudio').removeAttribute('src');el('reviewAudio').load();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;}
-function render(r){clearPreview();reviewRecord=r;reviewIndex=-1;el('reviewPanel').hidden=true;el('results').replaceChildren();const events=val(r,'Events')||[];const summary=document.createElement('p');summary.textContent=events.length+' events · '+events.filter(e=>val(e,'TimingPrecision')==='manual').length+' manually verified · dictionary v'+val(r,'DictionaryVersion');el('results').append(summary);events.forEach((e,i)=>{const line=document.createElement('button');line.type='button';line.className='raised';line.style.cssText='display:block;width:100%;text-align:left;padding:.8em;margin:.3em 0;background:transparent;color:inherit;border:1px solid #777;border-radius:6px';line.textContent=(val(e,'StartMs')/1000).toFixed(3)+'–'+(val(e,'EndMs')/1000).toFixed(3)+' s · '+censored(val(e,'ContentId'))+' · '+val(e,'TimingPrecision');line.onclick=()=>{clearPreview();reviewIndex=i;el('reviewPanel').hidden=false;el('reviewTitle').textContent=censored(val(e,'ContentId'));el('reviewStart').value=val(e,'StartMs');el('reviewEnd').value=val(e,'EndMs');el('reviewStatus').textContent='';el('reviewPanel').scrollIntoView({block:'nearest'});};el('results').append(line);});}
-el('reviewLoad').onclick=async()=>{try{render(await get('CleanFin/Records/'+(el('mediaPick').value||el('testItem').value)));}catch(e){el('scanStatus').textContent='No saved record or record unavailable.';}};
-async function preview(filtered){if(reviewIndex<0)return;const r=reviewRecord,i=reviewIndex;clearPreview();el('reviewStatus').textContent='Extracting preview…';try{const url=ApiClient.getUrl('CleanFin/Review/'+val(r,'ItemId')+'/'+i+'/audio',{revision:val(r,'RecordRevision'),filtered,startMs:Number(el('reviewStart').value),endMs:Number(el('reviewEnd').value)});const response=await ApiClient.ajax({type:'GET',url,dataType:'json'});const bytes=Uint8Array.from(atob(val(response,'AudioBase64')),c=>c.charCodeAt(0));const blob=new Blob([bytes],{type:'audio/wav'});if(reviewRecord!==r||reviewIndex!==i)return;previewUrl=URL.createObjectURL(blob);el('reviewAudio').src=previewUrl;el('reviewStatus').textContent='Preview ready.';await el('reviewAudio').play().catch(()=>{});}catch(e){el('reviewStatus').textContent='Preview failed: '+(e.status||'')+' '+(typeof e.text==='function'?await e.text():String(e));}}
-el('previewOriginal').onclick=()=>preview(false);el('previewFiltered').onclick=()=>preview(true);
-el('reviewSave').onclick=async()=>{if(reviewIndex<0)return;try{const r=await ApiClient.ajax({type:'PUT',url:ApiClient.getUrl('CleanFin/Review/'+val(reviewRecord,'ItemId')+'/'+reviewIndex),contentType:'application/json',dataType:'json',data:JSON.stringify({revision:val(reviewRecord,'RecordRevision'),startMs:Number(el('reviewStart').value),endMs:Number(el('reviewEnd').value)})});render(r);el('recordJson').value=JSON.stringify(r,null,2);el('scanStatus').textContent='Verified event saved.';}catch(e){el('reviewStatus').textContent='Save failed; reload record if it changed.';}};
-page.addEventListener('pagehide',clearPreview);
-el('mediaPick').addEventListener('change',()=>{clearPreview();reviewRecord=null;reviewIndex=-1;el('reviewPanel').hidden=true;el('results').replaceChildren();});
-el('scanBtn').addEventListener('click',async()=>{const btn=el('scanBtn');btn.disabled=true;try{const item=el('mediaPick').value,source=el('sourcePick').value,audio=el('audioPick').value,sub=el('subPick').value;if(!item||!source||audio===''||sub==='')throw Error('Select media and both tracks.');if(!confirm('Replace the local filtering record for this item?'))return;el('scanStatus').textContent='Extracting subtitles…';const text=await ApiClient.ajax({type:'GET',url:ApiClient.getUrl('Videos/'+item+'/'+source+'/Subtitles/'+sub+'/0/Stream.srt'),dataType:'text'});const r=await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('CleanFin/Records/'+item+'/scan'),contentType:'application/json',dataType:'json',data:JSON.stringify({mediaSourceId:source,audioStreamIndex:Number(audio),subtitleText:text})});el('recordJson').value=JSON.stringify(r,null,2);render(r);el('testItem').value=item;el('testUser').value=el('userPick').value;el('scanStatus').textContent='Record saved. Enable local record playback and save settings.';}catch(e){el('scanStatus').textContent='Scan failed: '+(e.status||'')+' '+(typeof e.text==='function'?await e.text():String(e));}finally{btn.disabled=false;}});
-const modelUrl=()=>ApiClient.getUrl('CleanFin/Hybrid/models/'+el('modelPick').value);
-async function models(){const rows=await get('CleanFin/Hybrid/models');el('modelStatus').textContent=rows.map(m=>val(m,'Id')+': '+(val(m,'Installed')?'Installed ('+Math.round(val(m,'Bytes')/1000000)+' MB)':'Not installed')).join(' | ');}
-page.addEventListener('pageshow',()=>models().catch(()=>el('modelStatus').textContent='Model status unavailable.'));
-async function operation(button,fn){button.disabled=true;try{await fn();}catch(e){el('scanStatus').textContent='Operation failed: '+(e.status||'')+' '+(typeof e.text==='function'?await e.text():String(e));}finally{button.disabled=false;}}
-el('installModel').addEventListener('click',()=>operation(el('installModel'),async()=>{el('scanStatus').textContent='Downloading model…';await ApiClient.ajax({type:'PUT',url:modelUrl()});await models();el('scanStatus').textContent='Model installed.';}));
-el('deleteModel').addEventListener('click',()=>operation(el('deleteModel'),async()=>{if(!confirm('Delete selected model? Existing filtering records will remain.'))return;await ApiClient.ajax({type:'DELETE',url:modelUrl()});await models();el('scanStatus').textContent='Model deleted.';}));
-let jobId=null, timer=null, lastCompleted=null;
-async function pollJob(){
- const j=await get('CleanFin/Hybrid/job');if(!j)return;
- jobId=val(j,'Id');const state=val(j,'State'),total=val(j,'Total'),done=val(j,'Done');
- el('jobProgress').max=Math.max(1,total);el('jobProgress').value=done;
- el('refineBtn').disabled=state==='running';el('cancelJob').disabled=state!=='running';
- el('scanStatus').textContent='Analysis '+state+' · '+done+'/'+total+' windows · '+val(j,'Refined')+' refined · '+val(j,'Failed')+' failed'+(val(j,'Error')?' · '+val(j,'Error'):'');
- if(state==='completed'&&lastCompleted!==jobId){lastCompleted=jobId;const item=val(j,'Item');const r=await get('CleanFin/Records/'+item);if(el('testItem').value.replace(/-/g,'').toLowerCase()===item.replace(/-/g,'').toLowerCase()){el('recordJson').value=JSON.stringify(r,null,2);render(r);}}
-}
-function schedule(){clearInterval(timer);timer=setInterval(()=>pollJob().catch(()=>{}),2000);pollJob().catch(()=>{});}
-page.addEventListener('pageshow',schedule);page.addEventListener('pagehide',()=>clearInterval(timer));
-el('cancelJob').addEventListener('click',()=>operation(el('cancelJob'),async()=>{if(jobId)await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('CleanFin/Hybrid/job/'+jobId+'/cancel')});await pollJob();}));
-el('refineBtn').addEventListener('click',()=>operation(el('refineBtn'),async()=>{const item=el('testItem').value.trim();if(!item)throw Error('Select media first.');await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('CleanFin/Hybrid/'+item+'/refine'),contentType:'application/json',dataType:'json',data:JSON.stringify({model:el('modelPick').value,contextMs:2000})});schedule();}));
-el('testEngine').addEventListener('click',()=>operation(el('testEngine'),async()=>{el('scanStatus').textContent='Testing optional engine…';await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('CleanFin/Hybrid/test/'+el('modelPick').value)});el('scanStatus').textContent='Speech recognition engine initialized successfully.';}));
+    <style>
+        #cleanFinPage .cf-row { display:flex; flex-wrap:wrap; align-items:end; gap:.7em; }
+        #cleanFinPage .cf-row > label { flex:1 1 10em; }
+        #cleanFinPage .cf-row > .cf-wide { flex:2 1 18em; }
+        #cleanFinPage label > input:not([type=checkbox]), #cleanFinPage label > select { display:block; box-sizing:border-box; width:100%; }
+        #cleanFinPage input:not([type=checkbox]), #cleanFinPage select {
+            font:inherit; color:inherit; background:transparent; border:1px solid #777;
+            border-radius:.3em; padding:.55em; margin-top:.25em;
+        }
+        #cleanFinPage option { background:#252525; color:#fff; }
+        #cleanFinPage button { margin:.15em 0; }
+        #cleanFinPage section, #cleanFinPage details { margin:1.5em 0; }
+        #cleanFinPage summary { cursor:pointer; }
+        #cleanFinPage fieldset { border:0; padding:0; margin:0; min-width:0; }
+        #cleanFinPage ul { list-style:none; padding:0; }
+        #cleanFinPage li { margin:.4em 0; }
+        #cleanFinPage .cf-table { overflow-x:auto; }
+        #cleanFinPage table { width:100%; border-collapse:collapse; text-align:left; }
+        #cleanFinPage th, #cleanFinPage td { padding:.45em .6em; border-bottom:1px solid #6668; white-space:nowrap; }
+        #cleanFinPage video, #cleanFinPage progress { width:100%; }
+        #cleanFinPage video { max-height:55vh; background:#101010; }
+        #cleanFinPage a { color:inherit; text-decoration:underline; }
+        #cleanFinPage [hidden] { display:none !important; }
+    </style>
+    <div data-role="content"><div class="content-primary">
+        <h1>CleanFin</h1>
+        <form id="cfSearchForm" class="cf-row">
+            <label class="cf-wide">Find a movie or episode<input id="cfSearch" type="search" placeholder="Search your Jellyfin library" required></label>
+            <button is="emby-button" type="submit" class="raised">Search</button>
+        </form>
+        <section id="cfMedia" hidden>
+            <div class="cf-row">
+                <label class="cf-wide">Title<select id="cfTitle"></select></label>
+                <label>Video version<select id="cfSource"></select></label>
+                <label>Audio track<select id="cfAudio"></select></label>
+            </div>
+            <p id="cfStatus" role="status"></p>
+        </section>
+        <p id="cfSearchStatus" role="status"></p>
+        <fieldset id="cfWorkspace" hidden>
+            <section>
+                <h2>Filtering record</h2>
+                <p id="cfRecordStatus"></p>
+                <div class="cf-row">
+                    <button is="emby-button" class="raised" id="cfFind">Find database records</button>
+                    <button is="emby-button" id="cfNew">Start a manual record</button>
+                    <button is="emby-button" id="cfImport">Import JSON</button>
+                    <button is="emby-button" id="cfLegacy" hidden>Use existing detection draft</button>
+                    <input id="cfImportFile" type="file" accept=".json,application/json" hidden>
+                </div>
+                <ul id="cfMatches"></ul>
+            </section>
+
+            <section id="cfEditor" hidden>
+                <div class="cf-row">
+                    <label class="cf-wide">Edition<input id="cfEdition" maxlength="120" placeholder="Theatrical, extended, or release name"></label>
+                    <p id="cfRuntime"></p>
+                </div>
+                <h3>Events</h3>
+                <div class="cf-table" id="cfEvents"></div>
+                <button is="emby-button" class="raised" id="cfAdd">Add event</button>
+                <fieldset id="cfEvent" hidden>
+                    <h4 id="cfEventHeading">Edit event</h4>
+                    <div class="cf-row">
+                        <label>Action<select id="cfAction"><option value="mute">Mute audio</option><option value="skip">Skip scene</option></select></label>
+                        <label>Start<input id="cfStart" placeholder="00:00:00.000" inputmode="decimal"></label>
+                        <label>End<input id="cfEnd" placeholder="00:00:00.000" inputmode="decimal"></label>
+                        <label>Category<input id="cfCategory" list="cfCategories" maxlength="64" placeholder="language"></label>
+                        <datalist id="cfCategories"><option value="language"></option><option value="violence"></option><option value="sexual-content"></option><option value="substance-use"></option></datalist>
+                        <label class="cf-wide">Label (optional)<input id="cfLabel" maxlength="160"></label>
+                    </div>
+                    <p id="cfEventStatus" role="status"></p>
+                    <div class="cf-row">
+                        <button is="emby-button" id="cfApply" class="raised">Keep event</button>
+                        <button is="emby-button" id="cfRemove">Remove event</button>
+                        <button is="emby-button" id="cfClose">Close</button>
+                    </div>
+                    <details>
+                        <summary>Preview and mark boundaries</summary>
+                        <p>Enter a timestamp and preview up to 30 seconds around it. Use the original preview’s playhead to mark the event boundaries.</p>
+                        <div class="cf-row">
+                            <label>Preview from<input id="cfPreviewFrom" inputmode="decimal" placeholder="00:00:00.000"></label>
+                            <button is="emby-button" id="cfOriginal">Original</button>
+                            <button is="emby-button" id="cfFiltered">With this event</button>
+                        </div>
+                        <video id="cfPreview" controls preload="none" hidden></video>
+                        <div id="cfMarkers" class="cf-row" hidden>
+                            <button is="emby-button" id="cfMarkStart">Set start from playhead</button>
+                            <button is="emby-button" id="cfMarkEnd">Set end from playhead</button>
+                        </div>
+                    </details>
+                </fieldset>
+                <p><label><input type="checkbox" id="cfVerified"> I checked the event timing against this video version and audio track.</label></p>
+                <details>
+                    <summary>Review coverage</summary>
+                    <p><label><input type="checkbox" id="cfCoverage"> I reviewed the full title for coverage in the categories listed above.</label></p>
+                </details>
+                <div class="cf-row">
+                    <button is="emby-button" class="raised button-submit" id="cfSave">Save record</button>
+                    <button is="emby-button" id="cfExport" disabled>Export saved JSON</button>
+                </div>
+            </section>
+            <section id="cfPlayback" hidden>
+                <h2>Filtered playback</h2>
+                <p>CleanFin prepares a separate video for this player. Preparation can take a while for a full title.</p>
+                <div id="cfPlaybackCategories" class="cf-row"></div>
+                <div class="cf-row">
+                    <button is="emby-button" id="cfPlay" class="raised">Prepare filtered video</button>
+                    <button is="emby-button" id="cfCancel" hidden>Cancel preparation</button>
+                </div>
+                <progress id="cfProgress" max="1" hidden aria-label="Filtered video preparation"></progress>
+                <p id="cfPlaybackStatus" role="status"></p>
+                <video id="cfPlayer" controls preload="none" hidden></video>
+            </section>
+        </fieldset>
+
+        <details>
+            <summary>Metadata providers</summary>
+            <p>CleanFin checks the official catalog first, then enabled custom providers in the order below. Choose a candidate while working on a title.</p>
+            <p><label><input id="cfOfficial" type="checkbox"> CleanFin Official</label></p>
+            <ul id="cfProviders"></ul>
+            <div class="cf-row">
+                <label>Provider name<input id="cfProviderName" maxlength="100"></label>
+                <label class="cf-wide">Manifest URL<input id="cfProviderUrl" type="url" placeholder="https://…/manifest.json"></label>
+                <button is="emby-button" id="cfProviderAdd">Add provider</button>
+            </div>
+            <p id="cfProviderStatus" role="status"></p>
+            <button is="emby-button" id="cfProvidersSave" class="raised button-submit">Save providers</button>
+        </details>
+        <p><a href="#/configurationpage?name=CleanFinDetection">Optional detection tools</a></p>
+    </div></div>
+
+<script type="text/javascript">
+(function () {
+    const page = document.getElementById('cleanFinPage');
+    const plugin = '9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35';
+    const el = name => page.querySelector('#cf' + name);
+    const show = (name, visible) => { el(name).hidden = !visible; };
+    const message = (name, text) => { el(name).textContent = text; };
+    const field = (value, name) => value[name] ?? value[name[0].toUpperCase() + name.slice(1)];
+    const route = () => [el('Title').value, el('Source').value, el('Audio').value].join('/');
+    const time = ms => {
+        const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
+        return [h, m, s].map(x => String(x).padStart(2, '0')).join(':') + '.' + String(ms % 1000).padStart(3, '0');
+    };
+    let sources = [], state = null, record = null, dirty = false, eventIndex = null;
+    let selectionPending = false, previewUrl = null, previewBase = 0, previewRequest = 0;
+    let job = null, pollTimer = null, providerConfig = [], providersLoaded = false;
+    const libraryUrl = () => 'CleanFin/Library/' + route();
+    const playbackUrl = () => 'CleanFin/Playback/' + route();
+
+    async function api(path, method = 'GET', data, query) {
+        const response = await fetch(ApiClient.getUrl(path, query), {
+            method,
+            headers: {Authorization: 'MediaBrowser Token="' + ApiClient.accessToken() + '"', ...(data === undefined ? {} : {'Content-Type': 'application/json'})},
+            body: data === undefined ? undefined : JSON.stringify(data)
+        });
+        if (!response.ok) {
+            const body = await response.text();
+            let reason = body;
+            try {
+                const json = JSON.parse(body);
+                const errors = Object.values(json.errors || {}).flat();
+                reason = typeof json === 'string' ? json : errors.join(' ') || json.detail || json.title || '';
+            } catch {}
+            throw Error((reason && reason.length < 350 && !reason.startsWith('<')) ? reason : 'Request failed (' + response.status + ').');
+        }
+        return response;
+    }
+
+    const json = async (...args) => (await api(...args)).json();
+    function button(label, action) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('is', 'emby-button');
+        b.textContent = label;
+        b.onclick = action;
+        return b;
+    }
+    function choices(node, items) {
+        node.replaceChildren(...items.map(([value, label]) => new Option(label, value)));
+    }
+    async function run(name, action, target = 'Status') {
+        const node = el(name);
+        node.disabled = true;
+        try { await action(); }
+        catch (error) { message(target, error.message); }
+        finally { node.disabled = false; }
+    }
+    function parseTime(value) {
+        const parts = value.trim().split(':');
+        if (parts.length > 3 || !/^\d+(\.\d{1,3})?$/.test(parts.at(-1))
+            || parts.slice(0, -1).some(part => !/^\d+$/.test(part))) throw Error('Enter a time in seconds or as hh:mm:ss.mmm.');
+        const ms = Math.round(parts.reduce((sum, part) => sum * 60 + Number(part), 0) * 1000);
+        if (!Number.isSafeInteger(ms) || ms > state.starter.runtimeMs) throw Error('Use a timestamp within the video runtime.');
+        return ms;
+    }
+    function discard() { return (!dirty && eventIndex === null) || window.confirm('Discard the edits you have not saved?'); }
+    function clearVideo(player) {
+        player.pause();
+        player.removeAttribute('src');
+        player.load();
+        player.hidden = true;
+    }
+    function closePreview() {
+        previewRequest++;
+        clearVideo(el('Preview'));
+        show('Markers', false);
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+    }
+    function closeEvent() {
+        closePreview();
+        eventIndex = null;
+        show('Event', false);
+    }
+    function closePlayback() {
+        clearTimeout(pollTimer);
+        job = null;
+        clearVideo(el('Player'));
+        show('Progress', false);
+        show('Cancel', false);
+        el('Play').disabled = false;
+        message('PlaybackStatus', '');
+    }
+    function markEdited() {
+        dirty = true;
+        el('Verified').checked = false;
+        el('Coverage').checked = false;
+        show('Playback', false);
+        closePlayback();
+    }
+    function edit(data, status, unsaved = true) {
+        closeEvent();
+        closePlayback();
+        record = data ? structuredClone(data) : null;
+        dirty = Boolean(data && unsaved);
+        show('Editor', Boolean(record));
+        show('Playback', false);
+        el('Export').disabled = !state?.stored;
+        message('RecordStatus', status);
+        if (!record) return;
+        el('Edition').value = record.edition;
+        el('Verified').checked = !unsaved && state.bindingMatches && state.stored.verified;
+        el('Coverage').checked = !unsaved && state.bindingMatches && record.coverageReviewed;
+        message('Runtime', time(record.runtimeMs) + ' · ' + record.audioLanguage);
+        renderEvents();
+        if (!unsaved && state.bindingMatches && state.stored.verified) renderPlayback();
+    }
+
+    function renderEvents() {
+        const host = el('Events');
+        host.replaceChildren();
+        if (!record.events.length) {
+            const p = document.createElement('p');
+            p.textContent = 'No events yet.';
+            host.append(p);
+            return;
+        }
+        const table = document.createElement('table');
+        const headers = table.createTHead().insertRow();
+        for (const title of ['Time range', 'Action', 'Category', 'Label', '']) {
+            const th = document.createElement('th');
+            th.scope = 'col';
+            th.textContent = title;
+            headers.append(th);
+        }
+        const tbody = table.createTBody();
+        record.events.forEach((event, index) => {
+            const row = tbody.insertRow();
+            const values = [time(event.startMs) + ' – ' + time(event.endMs), event.action === 'mute' ? 'Mute' : 'Skip', event.category, event.label || ''];
+            values.forEach(value => { row.insertCell().textContent = value; });
+            const control = button('Edit', () => openEvent(index));
+            control.setAttribute('aria-label', 'Edit event at ' + time(event.startMs));
+            row.insertCell().append(control);
+        });
+        host.append(table);
+    }
+    function openEvent(index) {
+        if (eventIndex !== null && !window.confirm('Close the event editor without keeping its current changes?')) return;
+        closePreview();
+        eventIndex = index;
+        const event = record.events[index];
+        message('EventHeading', event ? 'Edit event' : 'Add event');
+        message('EventStatus', '');
+        el('Action').value = event?.action || 'mute';
+        el('Start').value = event ? time(event.startMs) : '';
+        el('End').value = event ? time(event.endMs) : '';
+        el('Category').value = event?.category || 'language';
+        el('Label').value = event?.label || '';
+        el('PreviewFrom').value = time(Math.max(0, (event?.startMs || 0) - 4000));
+        show('Remove', Boolean(event));
+        show('Event', true);
+        el('Start').focus();
+    }
+    function currentEvent() {
+        const startMs = parseTime(el('Start').value);
+        const endMs = parseTime(el('End').value);
+        const category = el('Category').value.trim().toLowerCase();
+        if (endMs <= startMs) throw Error('End must be after start.');
+        if (!/^[a-z][a-z0-9.-]{0,63}$/.test(category)) throw Error('Use a category such as language or sexual-content.');
+        return {startMs, endMs, action: el('Action').value, category, label: el('Label').value.trim() || null};
+    }
+    el('Add').onclick = () => openEvent(record.events.length);
+    el('Close').onclick = closeEvent;
+    el('Apply').onclick = () => {
+        try {
+            record.events[eventIndex] = currentEvent();
+            markEdited();
+            closeEvent();
+            renderEvents();
+        } catch (error) { message('EventStatus', error.message); }
+    };
+    el('Remove').onclick = () => {
+        record.events.splice(eventIndex, 1);
+        markEdited();
+        closeEvent();
+        renderEvents();
+    };
+    el('Edition').oninput = markEdited;
+    for (const id of ['Verified', 'Coverage']) {
+        el(id).onchange = () => {
+            dirty = true;
+            show('Playback', false);
+            closePlayback();
+        };
+    }
+
+    async function preview(filtered) {
+        const startMs = parseTime(el('PreviewFrom').value);
+        const endMs = Math.min(state.starter.runtimeMs, startMs + 30000);
+        const event = filtered ? currentEvent() : null;
+        if (event && (event.startMs >= endMs || event.endMs <= startMs)) throw Error('Move the preview so it overlaps the event.');
+        closePreview();
+        const request = previewRequest;
+        message('EventStatus', 'Preparing preview…');
+        const response = await api(playbackUrl() + '/preview', 'POST', {startMs, endMs, event});
+        const blob = await response.blob();
+        if (request !== previewRequest) return;
+        previewBase = startMs;
+        previewUrl = URL.createObjectURL(blob);
+        el('Preview').src = previewUrl;
+        show('Preview', true);
+        show('Markers', !filtered);
+        message('EventStatus', '');
+        await el('Preview').play().catch(() => {});
+    }
+    el('Original').onclick = () => run('Original', () => preview(false), 'EventStatus');
+    el('Filtered').onclick = () => run('Filtered', () => preview(true), 'EventStatus');
+    for (const boundary of ['Start', 'End']) {
+        el('Mark' + boundary).onclick = () => {
+            el(boundary).value = time(Math.min(state.starter.runtimeMs, previewBase + Math.round(el('Preview').currentTime * 1000)));
+        };
+    }
+    el('Preview').onkeydown = event => {
+        if (el('Markers').hidden || event.altKey || event.ctrlKey || event.metaKey) return;
+        const boundary = {i: 'Start', o: 'End'}[event.key.toLowerCase()];
+        if (boundary) { event.preventDefault(); el('Mark' + boundary).click(); }
+    };
+
+    async function loadTrack() {
+        closePlayback();
+        closeEvent();
+        el('Matches').replaceChildren();
+        show('Workspace', false);
+        record = null;
+        state = null;
+        dirty = false;
+        if (!el('Title').value || !el('Source').value || el('Audio').value === '') return;
+        message('Status', 'Loading track…');
+        const data = await json(libraryUrl());
+        state = data;
+        show('Workspace', true);
+        show('Legacy', Boolean(data.draft));
+        edit(data.stored?.record, data.stored
+            ? (data.bindingMatches ? data.stored.source : 'The media file changed. Review and verify this record again.')
+            : 'No saved record for this version and audio track.', false);
+        message('Status', '');
+    }
+    function loadAudio() {
+        const source = sources.find(x => x.id === el('Source').value);
+        choices(el('Audio'), (source?.tracks || []).map(track => [track.index, track.label + ' · ' + track.language]));
+        return loadTrack();
+    }
+    async function loadSources() {
+        if (!el('Title').value) {
+            choices(el('Source'), []);
+            choices(el('Audio'), []);
+            await loadTrack();
+            return;
+        }
+        show('Workspace', false);
+        sources = await json('CleanFin/Library/' + el('Title').value + '/sources');
+        choices(el('Source'), sources.map(source => [source.id, source.name + ' · ' + time(source.runtimeMs)]));
+        await loadAudio();
+        if (!sources.length) message('Status', 'No supported local video versions with embedded audio were found.');
+    }
+    let selected = {};
+    async function changeSelection(name, action) {
+        if (selectionPending) return;
+        if (!discard()) {
+            if (name !== 'Search') el(name).value = selected[name];
+            return;
+        }
+        selectionPending = true;
+        const names = ['Title', 'Source', 'Audio'];
+        names.forEach(id => { el(id).disabled = true; });
+        try { await action(); }
+        catch (error) { message(name === 'Search' ? 'SearchStatus' : 'Status', error.message); }
+        finally {
+            selected = Object.fromEntries(names.map(id => [id, el(id).value]));
+            names.forEach(id => { el(id).disabled = false; });
+            selectionPending = false;
+        }
+    }
+    el('SearchForm').onsubmit = async event => {
+        event.preventDefault();
+        await changeSelection('Search', async () => {
+            message('SearchStatus', 'Searching…');
+            const result = await json('Items', 'GET', undefined, {
+                Recursive: true, IncludeItemTypes: 'Movie,Episode', SearchTerm: el('Search').value.trim(), Limit: 60
+            });
+            const items = field(result, 'items') || [];
+            choices(el('Title'), items.map(item => {
+                const episode = [field(item, 'parentIndexNumber'), field(item, 'indexNumber')].filter(n => n != null).join('×');
+                return [field(item, 'id'), [field(item, 'seriesName'), episode, field(item, 'name'), field(item, 'productionYear')].filter(Boolean).join(' · ')];
+            }));
+            show('Media', items.length > 0);
+            message('SearchStatus', items.length ? '' : 'No matching movies or episodes.');
+            await loadSources();
+        });
+    };
+    el('Title').onchange = () => changeSelection('Title', loadSources);
+    el('Source').onchange = () => changeSelection('Source', loadAudio);
+    el('Audio').onchange = () => changeSelection('Audio', loadTrack);
+
+    el('New').onclick = () => { if (discard()) edit(state.starter, 'Manual draft'); };
+    el('Legacy').onclick = () => { if (discard()) edit(state.draft, 'Imported detection draft. Check each event against your copy.'); };
+    el('Import').onclick = () => el('ImportFile').click();
+    el('ImportFile').onchange = async () => {
+        const file = el('ImportFile').files[0];
+        el('ImportFile').value = '';
+        if (!file || !discard()) return;
+        const current = state;
+        try {
+            if (file.size > 1000000) throw Error('Choose a record smaller than 1 MB.');
+            const data = JSON.parse(await file.text());
+            if (current !== state) return;
+            if (data?.schemaVersion !== 1 || typeof data.edition !== 'string' || !Array.isArray(data.events)
+                || !Number.isInteger(data.runtimeMs) || typeof data.audioLanguage !== 'string'
+                || data.events.length > 1000 || data.events.some(e => !e || !Number.isInteger(e.startMs) || !Number.isInteger(e.endMs)
+                    || e.startMs < 0 || e.endMs <= e.startMs || e.endMs > data.runtimeMs || !['mute', 'skip'].includes(e.action)
+                    || typeof e.category !== 'string' || (e.label != null && typeof e.label !== 'string'))) throw Error('Choose a valid CleanFin record.');
+            edit(data, 'Imported record. Confirm the timing on this copy before saving it as verified.');
+        } catch (error) { message('Status', error.message); }
+    };
+    async function findRecords() {
+        const path = libraryUrl(), active = state, list = el('Matches');
+        list.replaceChildren();
+        message('Status', 'Checking metadata providers…');
+        const rows = await json(path + '/providers');
+        if (active !== state) return;
+        let count = 0;
+        for (const provider of rows) {
+            if (provider.error) {
+                const li = document.createElement('li');
+                li.textContent = provider.name + ' · ' + provider.error;
+                list.append(li);
+            }
+            for (const match of provider.matches) {
+                count++;
+                const li = document.createElement('li');
+                const control = button(provider.name + ' · ' + match.edition + ' · ' + time(match.runtimeMs) + ' · rev ' + match.revision, async () => {
+                    if (!discard()) return;
+                    control.disabled = true;
+                    try {
+                        const data = await json(path + '/providers', 'POST', {manifestUrl: provider.manifestUrl, path: match.path});
+                        if (active === state) edit(data, provider.name + ' record. Preview the events to confirm this edition and audio track.');
+                    } catch (error) { if (active === state) message('Status', error.message); }
+                    finally { control.disabled = false; }
+                });
+                li.append(control);
+                list.append(li);
+            }
+        }
+        message('Status', count ? '' : (rows.length ? 'No compatible records found.' : 'Enable a metadata provider or start a manual record.'));
+    }
+    el('Find').onclick = () => run('Find', findRecords);
+
+    el('Save').onclick = () => run('Save', async () => {
+        if (eventIndex !== null) throw Error('Keep or close the open event before saving.');
+        const active = state;
+        const edition = el('Edition').value.trim();
+        if (!edition) throw Error('Enter the name of this edition.');
+        const request = {
+            expectedVersion: active.stored?.version || null,
+            verified: el('Verified').checked,
+            record: {...record, edition, coverageReviewed: el('Coverage').checked}
+        };
+        const saved = await json(libraryUrl(), 'PUT', request);
+        if (active !== state) return;
+        state = {...state, stored: saved, bindingMatches: true};
+        edit(saved.record, saved.source, false);
+        message('Status', 'Record saved.');
+    });
+    el('Export').onclick = () => {
+        const saved = state.stored.record;
+        const url = URL.createObjectURL(new Blob([JSON.stringify(saved, null, 2) + '\n'], {type: 'application/json'}));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = (saved.title + '-' + saved.edition).replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
+    function renderPlayback() {
+        const categories = [...new Set(record.events.map(e => e.category))].sort();
+        const host = el('PlaybackCategories');
+        host.replaceChildren(...categories.map(category => {
+            const label = document.createElement('label');
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.value = category;
+            input.checked = true;
+            input.onchange = closePlayback;
+            label.append(input, ' ' + category);
+            return label;
+        }));
+        show('Playback', categories.length > 0);
+    }
+    function updateJob(data) {
+        job = data.id;
+        show('Progress', data.state === 'preparing');
+        show('Cancel', data.state === 'preparing');
+        el('Play').disabled = data.state === 'preparing';
+        el('Progress').value = data.progress;
+        if (data.state === 'ready') {
+            el('Player').src = ApiClient.getUrl('CleanFin/Playback/media/' + job);
+            show('Player', true);
+            message('PlaybackStatus', 'Ready to play · about ' + time(data.durationMs));
+            el('Player').play().catch(() => {});
+        } else if (data.state === 'preparing') {
+            message('PlaybackStatus', 'Preparing filtered video… ' + Math.round(data.progress * 100) + '%');
+            const current = job;
+            pollTimer = setTimeout(async () => {
+                try {
+                    const update = await json('CleanFin/Playback/jobs/' + current);
+                    if (job === current) updateJob(update);
+                } catch (error) {
+                    if (job === current) { closePlayback(); message('PlaybackStatus', error.message); }
+                }
+            }, 1500);
+        } else {
+            message('PlaybackStatus', data.state === 'cancelled' ? 'Preparation cancelled.' : 'Preparation failed. Check the Jellyfin server log for details.');
+        }
+    }
+    el('Play').onclick = async () => {
+        closePlayback();
+        const active = state;
+        el('Play').disabled = true;
+        message('PlaybackStatus', 'Starting preparation…');
+        try {
+            const categories = [...el('PlaybackCategories').querySelectorAll('input:checked')].map(input => input.value);
+            const data = await json(playbackUrl(), 'POST', {version: active.stored.version, categories});
+            if (active === state && !dirty) updateJob(data);
+        } catch (error) {
+            if (active === state) { el('Play').disabled = false; message('PlaybackStatus', error.message); }
+        }
+    };
+    el('Cancel').onclick = () => run('Cancel', async () => {
+        if (job) await api('CleanFin/Playback/jobs/' + job, 'DELETE');
+    }, 'PlaybackStatus');
+
+    function renderProviders() {
+        el('Providers').replaceChildren(...providerConfig.map((provider, index) => {
+            const li = document.createElement('li');
+            li.className = 'cf-row';
+            const label = document.createElement('label');
+            const toggle = document.createElement('input');
+            toggle.type = 'checkbox';
+            toggle.checked = provider.Enabled;
+            toggle.onchange = () => { provider.Enabled = toggle.checked; };
+            label.append(toggle, ' ' + provider.Name);
+            label.title = provider.ManifestUrl;
+            const up = button('Move up', () => {
+                [providerConfig[index], providerConfig[index - 1]] = [providerConfig[index - 1], providerConfig[index]];
+                renderProviders();
+            });
+            up.disabled = index === 0;
+            const remove = button('Remove', () => { providerConfig.splice(index, 1); renderProviders(); });
+            li.append(label, up, remove);
+            return li;
+        }));
+    }
+    el('ProviderAdd').onclick = () => {
+        try {
+            if (!providersLoaded) throw Error('Wait for provider settings to load.');
+            const name = el('ProviderName').value.trim();
+            const url = new URL(el('ProviderUrl').value.trim());
+            if (!name || url.protocol !== 'https:' || url.username || url.password || url.hash)
+                throw Error('Enter a name and a direct HTTPS manifest URL.');
+            if (providerConfig.length >= 10) throw Error('You can add up to 10 custom providers.');
+            if (providerConfig.some(p => p.ManifestUrl === url.href)) throw Error('This manifest is already listed.');
+            providerConfig.push({Name: name, ManifestUrl: url.href, Enabled: true});
+            renderProviders();
+            el('ProviderName').value = '';
+            el('ProviderUrl').value = '';
+            message('ProviderStatus', 'Save providers to apply these changes.');
+        } catch (error) { message('ProviderStatus', error.message); }
+    };
+    el('ProvidersSave').onclick = () => run('ProvidersSave', async () => {
+        if (!providersLoaded) throw Error('Provider settings are unavailable.');
+        const configuration = await ApiClient.getPluginConfiguration(plugin);
+        configuration.OfficialProviderEnabled = el('Official').checked;
+        configuration.MetadataProviders = providerConfig;
+        await ApiClient.updatePluginConfiguration(plugin, configuration);
+        message('ProviderStatus', 'Providers saved.');
+    }, 'ProviderStatus');
+    page.addEventListener('pageshow', async () => {
+        if (providersLoaded) return;
+        try {
+            const config = await ApiClient.getPluginConfiguration(plugin);
+            el('Official').checked = field(config, 'officialProviderEnabled') !== false;
+            providerConfig = (field(config, 'metadataProviders') || []).map(provider => ({
+                Name: field(provider, 'name'), ManifestUrl: field(provider, 'manifestUrl'), Enabled: field(provider, 'enabled') !== false
+            }));
+            providersLoaded = true;
+            renderProviders();
+        } catch (error) { message('ProviderStatus', 'Provider settings could not be loaded.'); }
+    });
+    page.addEventListener('pagehide', () => { closePreview(); closePlayback(); });
 })();
-</script></div></body></html>
+</script>
+</div>
+</body>
+</html>

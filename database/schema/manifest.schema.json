@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CleanFin metadata provider manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "records"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["edition", "runtimeMs", "audioLanguage", "revision", "path"],
+        "anyOf": [
+          { "required": ["tmdbId"], "properties": { "tmdbId": { "type": "string" } } },
+          { "required": ["imdbId"], "properties": { "imdbId": { "type": "string" } } }
+        ],
+        "properties": {
+          "tmdbId": { "type": ["string", "null"], "pattern": "^[0-9]{1,12}$" },
+          "imdbId": { "type": ["string", "null"], "pattern": "^tt[0-9]{1,15}$" },
+          "edition": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "runtimeMs": { "type": "integer", "minimum": 1, "maximum": 86400000 },
+          "audioLanguage": { "type": "string", "pattern": "^[a-z]{2,8}(-[a-z0-9]{1,8}){0,3}$" },
+          "revision": { "type": "integer", "minimum": 1, "maximum": 2147483646 },
+          "path": { "type": "string", "pattern": "^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\\.json$" }
+        }
+      }
+    }
+  }
+}

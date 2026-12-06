@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CleanFin filtering record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "revision", "title", "edition", "runtimeMs", "audioLanguage", "events"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "revision": { "type": "integer", "minimum": 1, "maximum": 2147483646 },
+    "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "tmdbId": { "type": ["string", "null"], "pattern": "^[0-9]{1,12}$" },
+    "imdbId": { "type": ["string", "null"], "pattern": "^tt[0-9]{1,15}$" },
+    "edition": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "runtimeMs": { "type": "integer", "minimum": 1, "maximum": 86400000 },
+    "audioLanguage": { "type": "string", "pattern": "^[a-z]{2,8}(-[a-z0-9]{1,8}){0,3}$" },
+    "coverageReviewed": { "type": "boolean", "default": false },
+    "events": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["startMs", "endMs", "action", "category"],
+        "properties": {
+          "startMs": { "type": "integer", "minimum": 0, "maximum": 86399999 },
+          "endMs": { "type": "integer", "minimum": 1, "maximum": 86400000 },
+          "action": { "enum": ["mute", "skip"] },
+          "category": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+          "label": { "type": ["string", "null"], "maxLength": 160 }
+        }
+      }
+    }
+  }
+}

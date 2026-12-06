@@ -1,14 +1,15 @@
 # CleanFin architecture
 
-Original media is read-only. Restricted content must never reach restricted clients. Version 0.0.1 is an installation/configuration smoke test, not a filtering or parental-control release.
+## Metadata and local review
 
-Target Jellyfin 12.0 API baseline. Future milestones: verify playback interception, force audio transcoding with video stream copy when compatible, enforce authorization on all delivery paths, add per-user policies and delegated parental management, and retrieve edition/track-specific timestamp records from a shared GitHub database. Each event references an exact word or phrase identifier. Local synthetic records are test-only. Optional background transcription and server-side video removal are deferred. Never upload media automatically.
+The [portable format](../database/README.md) uses elapsed source milliseconds and a specific edition, runtime, and audio language. Provider searches use IMDb or TMDB IDs and return candidates in configured provider order. Provider files stay separate from the local library. Importing a candidate opens it in the editor, where an administrator checks its timing on the exact local file and embedded audio track.
 
-## Video policy
-CleanFin must not force a video codec, resolution, bitrate, or delivery method. Only require audio processing when applicable filter events exist; retain Jellyfin's normal video decisions subject to compatible transport. Identity must come from server-authenticated claims, never client-supplied user IDs.
+The local library stores one record per Jellyfin item, media source, and audio stream. Each save uses the loaded record's version as a precondition and replaces the file atomically. The binding combines a local path, size, modification time, runtime, and stream identity. Changes to that binding require administrator review before another render. Coverage review is separate from timestamp verification. Export includes only the portable record.
 
-## 0.0.3 experimental probe
-Opt-in user/item-scoped audio negotiation changes only. No muting or enforcement. The transcode manager receives generated FFmpeg arguments after output path selection; injecting filters there without accounting for cache identity risks sharing filtered and unfiltered output. Resolve cache isolation and filter injection before enabling muting.
+Existing detection and the opt-in HLS mute experiment live under **Optional detection tools**. Legacy scan records can be opened as drafts for the matching item, version, and track. The database workflow only reads local media for an explicit preview or render.
 
-## Local-first roadmap
-Prioritize subtitle scanning, targeted speech recognition/forced alignment, and optional full audio scanning. Community database deferred. Coverage must track dictionary and per-definition detection revisions, source identity, analyzer and review status. Default coverage view shows items requiring attention; search includes all items. Manual records are unreviewed and do not certify coverage. v0.0.5 uses a local item/source/track-bound experimental record, all events enabled for the selected test user, and global padding applied only to record playback. File fingerprinting and full coverage tracking remain future work.
+## Filtered delivery
+
+An administrator selects categories from a verified local record. CleanFin merges overlapping skips, trims the video and selected audio on the source timeline, applies sample-based muting, and concatenates the retained ranges into a separate MP4. The server publishes the rendered file after FFmpeg finishes successfully and checks that the source file is still the bound file. The dashboard player uses the condensed timeline. Short review previews use the same renderer.
+
+The dashboard authorizes preparation and issues temporary browser access to a single finished render. Jellyfin native playback and playback progress remain Jellyfin's responsibility. Future native enforcement needs to cover alternate delivery and download routes, client negotiation, audio selection, subtitle remapping, and seek and resume translation. The current player is intended for administrator use.
