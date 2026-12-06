@@ -2,6 +2,15 @@
 
 CleanFin adds database-driven filtering to Jellyfin 12. An administrator can find a curated record or create one from scratch, review timestamps against a specific video version and audio track, and prepare a filtered copy for playback from the CleanFin dashboard.
 
+## Install from Jellyfin
+
+| Channel | Repository URL |
+| --- | --- |
+| Stable | [main/manifest.json](https://raw.githubusercontent.com/poolroxjosh/CleanFin/main/manifest.json) |
+| Beta | [beta/manifest-beta.json](https://raw.githubusercontent.com/poolroxjosh/CleanFin/beta/manifest-beta.json) |
+
+In Jellyfin 12, open **Dashboard → Plugins → Repositories** and add the URL for your preferred channel. If you're switching channels, disable the other CleanFin repository. Open **Catalog → CleanFin**, select the version, install, and restart Jellyfin. The channels share one plugin ID and install into the same Jellyfin instance as a single plugin.
+
 ## Use CleanFin
 
 1. In the Jellyfin dashboard, open **Plugins → CleanFin** and search for a movie or episode.

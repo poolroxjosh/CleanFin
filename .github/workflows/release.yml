@@ -2,9 +2,12 @@ name: Build and publish
 on:
   pull_request:
   push:
-    branches: [main]
-    paths-ignore: [manifest.json, README.md, 'docs/**']
+    branches: [main, beta]
+    paths-ignore: [manifest.json, manifest-beta.json, README.md, 'docs/**']
   workflow_dispatch:
+env:
+  CLEANFIN_VERSION: 0.0.9.0
+  CLEANFIN_BETA_REVISION: 1
 concurrency:
   group: cleanfin-${{ github.ref }}
   cancel-in-progress: false
@@ -25,7 +28,7 @@ jobs:
           /usr/bin/python3 database/validate.py
           dotnet run --project tests/CleanFin.RenderTests -c Release
   build:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta')
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -35,6 +38,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Select release channel
+        run: |
+          tag="v${CLEANFIN_VERSION}"
+          if [[ "$GITHUB_REF_NAME" == beta ]]; then
+            tag="$tag-beta.${CLEANFIN_BETA_REVISION}"
+          fi
+          echo "CLEANFIN_TAG=$tag" >> "$GITHUB_ENV"
+          echo "CLEANFIN_ZIP=CleanFin_${tag#v}.zip" >> "$GITHUB_ENV"
       - name: Compile plugin
         run: dotnet build src/Jellyfin.Plugin.CleanFin -c Release -o artifacts/build
       - name: Build optional speech engine
@@ -56,7 +67,7 @@ jobs:
           (cd artifacts/engine && zip -r ../package/whisper-engine.zip .)
           test "$(find artifacts/package -name '*.dll' | wc -l)" = 1
           cd artifacts/package
-          zip -r ../CleanFin_0.0.9.0.zip .
+          zip -r "../$CLEANFIN_ZIP" .
       - name: Verify native initialization from packaged engine
         run: |
           mkdir -p artifacts/extracted
@@ -82,29 +93,64 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: CleanFin
-          path: artifacts/CleanFin_0.0.9.0.zip
+          path: artifacts/${{ env.CLEANFIN_ZIP }}
       - name: Publish immutable version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.0.9.0 >/dev/null 2>&1; then
-            echo "Release already exists; increment version before publishing."
+          channel_args=()
+          if [[ "$GITHUB_REF_NAME" == beta ]]; then
+            channel_args+=(--prerelease --latest=false)
+          fi
+          if gh release view "$CLEANFIN_TAG" >/dev/null 2>&1; then
+            echo "Release already exists; increment the version before publishing another build."
             exit 1
           fi
-          gh release create v0.0.9.0 artifacts/CleanFin_0.0.9.0.zip artifacts/alignment-linux-x64.zip --target "$GITHUB_SHA" --title "CleanFin v0.0.9.0" --notes "Database records, manual review and server-rendered mute and skip playback in CleanFin."
-      - name: Update catalog
+          gh release create "$CLEANFIN_TAG" "artifacts/$CLEANFIN_ZIP" artifacts/alignment-linux-x64.zip \
+            --target "$GITHUB_SHA" --title "CleanFin $CLEANFIN_TAG" \
+            --notes "Database records, manual review and server-rendered mute and skip playback in CleanFin." "${channel_args[@]}"
+      - name: Update the channel catalog
         run: |
           python3 - <<'PY'
-          import json, hashlib, datetime
+          import datetime
+          import hashlib
+          import json
+          import os
           from pathlib import Path
-          asset = Path('artifacts/CleanFin_0.0.9.0.zip')
-          record = [{"guid":"9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35","name":"CleanFin","description":"Curated content filtering records and server-rendered playback.","overview":"Database-driven audio muting and scene skipping","owner":"poolroxjosh","category":"General","versions":[{"version":"0.0.9.0","changelog":"Metadata providers, edition and track verification, event editing, and filtered playback","targetAbi":"12.0.0.0","sourceUrl":"https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.9.0/CleanFin_0.0.9.0.zip","checksum":hashlib.md5(asset.read_bytes()).hexdigest(),"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat()}]}]
-          old = json.loads(Path('manifest.json').read_text())
-          record[0]['versions'].extend(v for p in old for v in p['versions'] if v['version'] != '0.0.9.0')
-          Path('manifest.json').write_text(json.dumps(record,indent=2)+'\n')
+
+          catalog = Path("manifest-beta.json" if os.environ["GITHUB_REF_NAME"] == "beta" else "manifest.json")
+          asset = Path("artifacts", os.environ["CLEANFIN_ZIP"])
+          version = os.environ["CLEANFIN_VERSION"]
+          tag = os.environ["CLEANFIN_TAG"]
+          beta = os.environ["GITHUB_REF_NAME"] == "beta"
+          release_url = f'https://github.com/{os.environ["GITHUB_REPOSITORY"]}/releases/download'
+          package = {
+              "guid": "9f1b4f36-5a6e-4d80-8a2b-44f70b9a1c35",
+              "name": "CleanFin",
+              "description": "Curated content filtering records and server-rendered playback.",
+              "overview": "Database-driven audio muting and scene skipping",
+              "owner": "poolroxjosh",
+              "category": "General",
+              "versions": [{
+                  "version": version,
+                  "changelog": "Metadata providers, edition and track verification, event editing, and filtered playback",
+                  "targetAbi": "12.0.0.0",
+                  "sourceUrl": f"{release_url}/{tag}/{asset.name}",
+                  "checksum": hashlib.md5(asset.read_bytes()).hexdigest(),
+                  "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat()
+              }]
+          }
+          for plugin in json.loads(catalog.read_text()):
+              for old in plugin["versions"]:
+                  old_tag = old["sourceUrl"].split("/")[-2]
+                  if old["version"] != version and ("-beta." in old_tag) == beta:
+                      package["versions"].append(old)
+          catalog.write_text(json.dumps([package], indent=2) + "\n")
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add manifest.json
-          git commit -m "Publish CleanFin v0.0.9.0 catalog"
-          git push origin HEAD:main
+          catalog=manifest.json
+          if [[ "$GITHUB_REF_NAME" == beta ]]; then catalog=manifest-beta.json; fi
+          git add "$catalog"
+          git commit -m "Publish CleanFin $CLEANFIN_TAG catalog"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
