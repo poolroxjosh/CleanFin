@@ -8,8 +8,12 @@ using MediaBrowser.Model.Entities;
 
 namespace Jellyfin.Plugin.CleanFin;
 
-internal sealed record MediaSelection(MediaIdentity Identity, AudioTrack Track, string Path, int AudioOrdinal, string Binding, long Size, DateTime LastWriteUtc, bool HasCenterChannel = false)
+internal sealed record MediaSelection(MediaIdentity Identity, AudioTrack Track, string Path, int AudioOrdinal, string Binding, long Size, DateTime LastWriteUtc, bool HasCenterChannel = false, string? LegacyBinding = null)
 {
+    public string AnalysisBinding => LegacyBinding ?? Binding;
+
+    public bool MatchesBinding(string? binding) => binding is not null && (binding == Binding || binding == LegacyBinding);
+
     public bool FileMatches()
     {
         var file = new FileInfo(Path);
@@ -47,9 +51,24 @@ public sealed class MediaSelections(ILibraryManager library, IMediaSourceManager
         var identity = new MediaIdentity(title, item.GetProviderId(MediaBrowser.Model.Entities.MetadataProvider.Tmdb)?.Trim(), item.GetProviderId(MediaBrowser.Model.Entities.MetadataProvider.Imdb)?.Trim().ToLowerInvariant(), runtime);
         var size = file.Length;
         var lastWrite = file.LastWriteTimeUtc;
-        var key = FormattableString.Invariant($"{file.FullName}\n{size}\n{lastWrite.Ticks}\n{runtime}\n{video.Index}\n{track.Index}\n{track.Language}");
-        var binding = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        return new MediaSelection(identity, track, file.FullName, audioOrdinal, binding, size, lastWrite, audio.Channels >= 3 && audio.ChannelLayout?.Contains("5.1", StringComparison.Ordinal) == true);
+        string Bind(string language)
+        {
+            var key = FormattableString.Invariant($"{file.FullName}\n{size}\n{lastWrite.Ticks}\n{runtime}\n{video.Index}\n{track.Index}\n{language}");
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+        }
+
+        var legacyLanguage = LegacyLanguage(audio.Language);
+        return new MediaSelection(identity, track, file.FullName, audioOrdinal, Bind(track.Language), size, lastWrite,
+            audio.Channels >= 3 && audio.ChannelLayout?.Contains("5.1", StringComparison.Ordinal) == true,
+            legacyLanguage == track.Language ? null : Bind(legacyLanguage));
+    }
+
+    private static string LegacyLanguage(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return "und";
+        var code = language.ToLowerInvariant().Replace('_', '-');
+        try { return CultureInfo.GetCultureInfo(code).ThreeLetterISOLanguageName; }
+        catch (CultureNotFoundException) { return code.Length == 3 && code.All(char.IsAsciiLetterLower) ? code : "und"; }
     }
 
     private BaseItem Item(Guid itemId)

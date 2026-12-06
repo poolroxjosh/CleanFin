@@ -7,7 +7,8 @@ public sealed record SavedRecord(
     string Binding,
     string Source,
     bool Verified,
-    PortableRecord Record);
+    PortableRecord Record,
+    string? ProviderUrl = null);
 
 internal static class LocalRecordStore
 {

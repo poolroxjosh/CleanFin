@@ -2,6 +2,8 @@ using MediaBrowser.Model.Plugins;
 namespace Jellyfin.Plugin.CleanFin;
 public sealed class PluginConfiguration : BasePluginConfiguration
 {
+    public bool AutomaticMetadataSync { get; set; } = true;
+    public WordDisplayLabel[] WordDisplayLabels { get; set; } = [];
     public bool OfficialProviderEnabled { get; set; } = true;
     public MetadataProvider[] MetadataProviders { get; set; } = [];
     public bool DiagnosticsEnabled { get; set; }

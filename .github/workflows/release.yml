@@ -1,4 +1,5 @@
-name: Build and publish
+name: 0.0.10.0 Build and publish
+run-name: ${{ github.workflow }} · ${{ github.head_ref || github.ref_name }}
 on:
   pull_request:
   push:
@@ -6,7 +7,6 @@ on:
     paths-ignore: [manifest.json, manifest-beta.json, README.md, 'docs/**']
   workflow_dispatch:
 env:
-  CLEANFIN_VERSION: 0.0.9.1
   CLEANFIN_BETA_REVISION: 1
 concurrency:
   group: cleanfin-${{ github.ref }}
@@ -14,6 +14,9 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
     permissions:
       contents: read
     steps:
@@ -21,6 +24,56 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Check version and release tag
+        id: release
+        shell: bash
+        run: |
+          version="${GITHUB_WORKFLOW%% *}"
+          python3 - "$version" <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          version = sys.argv[1]
+          project = ET.parse("src/Jellyfin.Plugin.CleanFin/Jellyfin.Plugin.CleanFin.csproj")
+          versions = [project.findtext(f"./PropertyGroup/{prop}") for prop in ("Version", "AssemblyVersion")]
+          if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", version) or any(value != version for value in versions):
+              sys.exit("Start the workflow name with the four-part version used by the plugin project.")
+          PY
+
+          tag="v$version"
+          if [[ "$GITHUB_REF_NAME" == beta ]]; then
+            tag="$tag-beta.${CLEANFIN_BETA_REVISION}"
+          fi
+
+          if [[ "$GITHUB_EVENT_NAME" != pull_request && ( "$GITHUB_REF_NAME" == main || "$GITHUB_REF_NAME" == beta ) ]]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag"; then
+              echo "::error::Release tag $tag already exists. Increment the plugin and workflow version."
+              exit 1
+            else
+              result=$?
+              if [[ "$result" != 2 ]]; then
+                exit "$result"
+              fi
+            fi
+            python3 - "$version" "$GITHUB_REF_NAME" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          version, branch = sys.argv[1:]
+          catalog = Path("manifest-beta.json" if branch == "beta" else "manifest.json")
+          number = lambda value: tuple(map(int, value.split(".")))
+          if any(number(record["version"]) >= number(version)
+                 for plugin in json.loads(catalog.read_text()) for record in plugin["versions"]):
+              sys.exit(f"Increase the plugin version above every existing version in {catalog}.")
+          PY
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
       - name: Verify filtered output and provider templates
         run: |
           sudo apt-get update -qq
@@ -31,6 +84,9 @@ jobs:
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta')
     needs: verify
     runs-on: ubuntu-latest
+    env:
+      CLEANFIN_VERSION: ${{ needs.verify.outputs.version }}
+      CLEANFIN_TAG: ${{ needs.verify.outputs.tag }}
     permissions:
       contents: write
     steps:
@@ -38,14 +94,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Select release channel
-        run: |
-          tag="v${CLEANFIN_VERSION}"
-          if [[ "$GITHUB_REF_NAME" == beta ]]; then
-            tag="$tag-beta.${CLEANFIN_BETA_REVISION}"
-          fi
-          echo "CLEANFIN_TAG=$tag" >> "$GITHUB_ENV"
-          echo "CLEANFIN_ZIP=CleanFin_${tag#v}.zip" >> "$GITHUB_ENV"
+      - name: Name release archive
+        run: echo "CLEANFIN_ZIP=CleanFin_${CLEANFIN_TAG#v}.zip" >> "$GITHUB_ENV"
       - name: Compile plugin
         run: dotnet build src/Jellyfin.Plugin.CleanFin -c Release -o artifacts/build
       - name: Build optional speech engine
@@ -107,8 +157,8 @@ jobs:
             exit 1
           fi
           gh release create "$CLEANFIN_TAG" "artifacts/$CLEANFIN_ZIP" artifacts/alignment-linux-x64.zip \
-            --target "$GITHUB_SHA" --title "CleanFin $CLEANFIN_TAG" \
-            --notes "Unified detection and review, draggable waveform editing, and clearer controls." "${channel_args[@]}"
+            --target "$GITHUB_SHA" --title "${CLEANFIN_TAG#v} CleanFin" \
+            --notes "Reliable record saves, automatic catalog sync, and per-account web filtering preferences." "${channel_args[@]}"
       - name: Update the channel catalog
         run: |
           python3 - <<'PY'
@@ -133,7 +183,7 @@ jobs:
               "category": "General",
               "versions": [{
                   "version": version,
-                  "changelog": "Integrated profanity detection, draggable waveform editing, and a redesigned review workspace",
+                  "changelog": "Reliable record saves, automatic catalog sync, and per-account web filtering preferences",
                   "targetAbi": "12.0.0.0",
                   "sourceUrl": f"{release_url}/{tag}/{asset.name}",
                   "checksum": hashlib.md5(asset.read_bytes()).hexdigest(),

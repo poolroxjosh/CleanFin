@@ -16,9 +16,11 @@ public sealed class FilteredPlayback(IMediaEncoder encoder, IHostApplicationLife
     private bool _initialized;
     private static string DirectoryPath => Path.Combine(Plugin.Instance!.RecordDirectory, "renders");
 
-    internal sealed class Job(string key, long duration)
+    internal sealed class Job(string key, long duration, Guid itemId, Guid? owner)
     {
         public Guid Id { get; } = Guid.NewGuid();
+        public Guid ItemId { get; } = itemId;
+        public Guid? Owner { get; } = owner;
         public string PlaybackToken { get; } = RandomNumberGenerator.GetHexString(48);
         public string Key { get; } = key;
         public long Duration { get; } = duration;
@@ -29,14 +31,11 @@ public sealed class FilteredPlayback(IMediaEncoder encoder, IHostApplicationLife
         public CancellationTokenSource Cancellation { get; } = new();
     }
 
-    internal Job Start(MediaSelection source, Guid itemId, SavedRecord saved, string[] categories)
+    internal Job Start(MediaSelection source, Guid itemId, SavedRecord saved, FilterRange[] selected, Guid? owner = null)
     {
-        var selected = saved.Record.Events.Where(e => categories.Contains(e.Category, StringComparer.Ordinal)).ToArray();
-        if (selected.Length == 0 && saved.Record.Events.Length != 0)
-            throw new FormatException("Choose at least one category to filter.");
         var plan = RenderPlan.Create(selected, 0, source.Identity.RuntimeMs);
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(itemId + "|" + saved.Version + "|" + source.Binding
-            + "|" + string.Join(",", categories.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)))));
+            + "|" + owner + "|" + System.Text.Json.JsonSerializer.Serialize(selected, RecordEngine.Json))));
         if (!_slot.Wait(0))
             return _jobs.Values.FirstOrDefault(j => j.Key == key && j.State == "preparing")
                 ?? throw new FormatException("Another CleanFin render is in progress.");
@@ -52,7 +51,7 @@ public sealed class FilteredPlayback(IMediaEncoder encoder, IHostApplicationLife
                 return ready;
             }
 
-            var job = new Job(key, plan.DurationMs);
+            var job = new Job(key, plan.DurationMs, itemId, owner);
             _jobs[job.Id] = job;
             _ = Task.Run(() => RenderJob(job, plan, source));
             return job;

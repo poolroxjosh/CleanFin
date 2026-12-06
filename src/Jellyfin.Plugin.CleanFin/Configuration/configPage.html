@@ -19,7 +19,8 @@
     #cleanFinPage .cf-feedback { margin-top:.65rem; }
     #cleanFinPage .cf-header, #cleanFinPage .cf-between { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; }
     #cleanFinPage .cf-header { margin-bottom:1.25rem; }
-    #cleanFinPage .cf-settings { margin-top:1.1rem; }
+    #cleanFinPage .cf-tabs { display:flex; gap:.4rem; margin:0 0 1rem; border-bottom:1px solid var(--cf-line); }
+    #cleanFinPage .cf-word-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(10rem, 1fr)); gap:.9rem; margin:1rem 0; }
     #cleanFinPage .cf-card { border:1px solid var(--cf-line); border-radius:.9rem; padding:clamp(.8rem,2vw,1.3rem); background:var(--cf-panel); margin:.9rem 0; }
     #cleanFinPage .cf-card > * + *, #cleanFinPage .cf-stack > * + * { margin-top:.8rem; }
     #cleanFinPage .cf-row { display:flex; flex-wrap:wrap; align-items:end; gap:.65rem; }
@@ -38,6 +39,7 @@
         font-weight:680; line-height:1.2; cursor:pointer; box-shadow:none; text-transform:none;
     }
     #cleanFinPage .cf-app button:hover:not(:disabled) { background:#34445d; }
+    #cleanFinPage .cf-app .cf-tabs button[aria-selected="true"] { border-color:var(--cf-accent); color:var(--cf-accent); }
     #cleanFinPage .cf-app button.cf-primary { background:var(--cf-accent); color:var(--cf-ink); border-color:transparent; }
     #cleanFinPage .cf-app button.cf-primary:hover:not(:disabled) { background:#aaf9eb; }
     #cleanFinPage .cf-app button:disabled { background:#202938; color:#a6b2c3; cursor:default; border-color:var(--cf-line); }
@@ -79,13 +81,16 @@
 <div data-role="content"><div class="content-primary"><div class="cf-app">
     <header class="cf-header">
         <h1>CleanFin</h1>
-        <button id="cfSettingsButton" type="button" aria-expanded="false" aria-controls="cfSettings">Settings</button>
     </header>
-    <section class="cf-card cf-settings" id="cfSettings" hidden>
-        <h2>Settings</h2>
-        <details>
+    <div class="cf-tabs" role="tablist" aria-label="CleanFin administration">
+        <button id="cfRecordsTab" type="button" role="tab" aria-selected="true" aria-controls="cfRecords">Records</button>
+        <button id="cfSettingsTab" type="button" role="tab" aria-selected="false" aria-controls="cfSettings" tabindex="-1">Settings</button>
+    </div>
+    <section class="cf-card" id="cfSettings" role="tabpanel" aria-labelledby="cfSettingsTab" hidden>
+        <details open>
             <summary>Metadata providers</summary>
             <p class="cf-muted">CleanFin checks the official catalog first, followed by enabled custom providers.</p>
+            <label class="cf-check"><input id="cfAutoSync" type="checkbox"> Automatically sync matching movie records</label>
             <label class="cf-check"><input id="cfOfficial" type="checkbox"> CleanFin Official</label>
             <ul class="cf-stack" id="cfProviders"></ul>
             <div class="cf-row">
@@ -95,6 +100,15 @@
             </div>
             <p class="cf-feedback" id="cfProviderStatus" role="status"></p>
             <button id="cfProvidersSave" type="button" class="cf-primary">Save providers</button>
+        </details>
+        <details open>
+            <summary>Word appearance</summary>
+            <p class="cf-muted">Set the labels CleanFin shows in the record editor and user preferences.</p>
+            <form id="cfWordAppearance">
+                <div class="cf-word-grid" id="cfWordLabels"></div>
+                <button id="cfWordsSave" type="submit" class="cf-primary" disabled>Save word appearance</button>
+                <p id="cfWordsStatus" class="cf-feedback" role="status"></p>
+            </form>
         </details>
         <details>
             <summary>Experimental HLS playback</summary>
@@ -119,6 +133,7 @@
             </form>
         </details>
     </section>
+    <div id="cfRecords" role="tabpanel" aria-labelledby="cfRecordsTab">
     <section class="cf-card">
         <form id="cfSearchForm" class="cf-row">
             <label class="cf-wide">Find a movie or episode<input id="cfSearch" type="search" placeholder="Search your Jellyfin library" required></label>
@@ -185,6 +200,7 @@
                         <label>Action<select id="cfAction"><option value="mute">Mute audio</option><option value="skip">Skip scene</option></select></label>
                         <label>Category<input id="cfCategory" list="cfCategories" maxlength="64" placeholder="language"></label>
                         <datalist id="cfCategories"><option value="language"></option><option value="violence"></option><option value="sexual-content"></option><option value="substance-use"></option></datalist>
+                        <label>Word family<select id="cfWordFamily"></select></label>
                         <label class="cf-wide">Label (optional)<input id="cfLabel" maxlength="160"></label>
                     </div>
                     <p class="cf-muted">Drag the In and Out handles to trim the selection. Click the waveform to seek.</p>
@@ -255,6 +271,7 @@
             <video id="cfPlayer" controls preload="none" hidden></video>
         </section>
     </fieldset>
+    </div>
 </div></div></div>
 <script type="text/javascript">
 (function () {
@@ -271,6 +288,60 @@
     };
     let sources = [], state = null, record = null, dirty = false, eventIndex = null;
     let selectionPending = false, previewUrl = null;
+    let wordCatalog = [], displayedWords = new Map(), labelPattern = null;
+    const isLanguage = event => event?.category === 'language' || event?.category?.startsWith('language.');
+    const wordKey = word => word.toLowerCase().replaceAll(' ', '-');
+    const escapePattern = input => input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    function displayLabel(event) {
+        if (!event) return '';
+        const family = wordCatalog.find(word => word.id === event.wordFamily);
+        if (!event.label) return family?.label || '';
+        if (!labelPattern) return isLanguage(event) ? 'Language event' : event.label;
+        return event.label.replace(labelPattern, match => displayedWords.get(wordKey(match)));
+    }
+
+    function setWordCatalog(words) {
+        wordCatalog = words;
+        displayedWords = new Map();
+        for (const entry of words) {
+            for (const {word, masked} of entry.variants) {
+                const label = entry.label === entry.defaultLabel ? masked.replaceAll('-', ' ') : entry.label;
+                displayedWords.set(word, label);
+                displayedWords.set(masked, label);
+            }
+        }
+        const matches = [...displayedWords.keys()].sort((a, b) => b.length - a.length)
+            .map(word => escapePattern(word).replaceAll('-', '[- ]'));
+        labelPattern = matches.length ? new RegExp('(?<![a-z0-9*])(?:' + matches.join('|') + ')(?![a-z0-9*])', 'gi') : null;
+        populateWordFamily();
+        el('WordLabels').replaceChildren(...words.map(word => {
+            const label = document.createElement('label');
+            const input = document.createElement('input');
+            input.name = word.id;
+            input.maxLength = 40;
+            input.placeholder = word.defaultLabel;
+            input.value = word.label;
+            label.append(word.defaultLabel, input);
+            return label;
+        }));
+        el('WordsSave').disabled = words.length === 0;
+        if (eventIndex !== null && el('Label').value === initialLabel) {
+            const event = record.events[eventIndex];
+            const unchanged = !eventChanged();
+            initialLabel = event?.label ? displayLabel(event) : '';
+            el('Label').value = initialLabel;
+            if (unchanged) initialEvent = eventSignature();
+        }
+        if (record) renderEvents();
+    }
+
+    function populateWordFamily() {
+        const node = el('WordFamily');
+        const previous = node.options.length ? node.value : record?.events[eventIndex]?.wordFamily;
+        choices(node, [['', 'Unspecified'], ...wordCatalog.map(word => [word.id, word.label])]);
+        node.value = previous || '';
+    }
     let job = null, pollTimer = null, providerConfig = [], providersLoaded = false;
     const libraryUrl = () => 'CleanFin/Library/' + route();
     const playbackUrl = () => 'CleanFin/Playback/' + route();
@@ -374,7 +445,7 @@
         message('EventCount', record.events.length + (record.events.length === 1 ? ' event' : ' events'));
         record.events.forEach((event, index) => {
             const li = document.createElement('li');
-            const control = button(event.label || (event.action === 'mute' ? 'Mute audio' : 'Skip scene'), () => selectEvent(index));
+            const control = button(displayLabel(event) || (event.action === 'mute' ? 'Mute audio' : 'Skip scene'), () => selectEvent(index));
             const timestamp = document.createElement('small');
             timestamp.textContent = time(event.startMs);
             control.append(timestamp);
@@ -390,8 +461,8 @@
         openEvent(index);
     }
 
-    let initialEvent = '';
-    const eventSignature = () => ['Start', 'End', 'Action', 'Category', 'Label'].map(id => el(id).value).join('|');
+    let initialEvent = '', initialLabel = '';
+    const eventSignature = () => ['Start', 'End', 'Action', 'Category', 'WordFamily', 'Label'].map(id => el(id).value).join('|');
     const eventChanged = () => eventSignature() !== initialEvent;
 
     function openEvent(index) {
@@ -406,7 +477,9 @@
         el('Start').value = time(event?.startMs ?? clamp(anchor, 0, state.starter.runtimeMs - 1));
         el('End').value = time(event?.endMs ?? Math.min(anchor + 1000, state.starter.runtimeMs));
         el('Category').value = event?.category || 'language';
-        el('Label').value = event?.label || '';
+        el('WordFamily').value = event?.wordFamily || '';
+        el('Label').value = event?.label ? displayLabel(event) : '';
+        initialLabel = el('Label').value;
         el('Audition').checked = false;
         initialEvent = eventSignature();
         show('Remove', Boolean(event));
@@ -427,7 +500,11 @@
         const category = el('Category').value.trim().toLowerCase();
         if (endMs <= startMs) throw Error('End must be after start.');
         if (!/^[a-z][a-z0-9.-]{0,63}$/.test(category)) throw Error('Use a category such as language or sexual-content.');
-        return {startMs, endMs, action: el('Action').value, category, label: el('Label').value.trim() || null};
+        const original = record.events[eventIndex];
+        const label = el('Label').value === initialLabel ? original?.label : el('Label').value.trim();
+        const wordFamily = el('WordFamily').value || (wordCatalog.length ? undefined : original?.wordFamily);
+        if (wordFamily && !isLanguage({category})) throw Error('Use a language category for a word family.');
+        return {startMs, endMs, action: el('Action').value, category, label: label || null, wordFamily};
     }
     el('Add').onclick = () => selectEvent(record.events.length);
     el('Close').onclick = () => {
@@ -1192,14 +1269,41 @@
         if (!providersLoaded) throw Error('Provider settings are unavailable.');
         const configuration = await ApiClient.getPluginConfiguration(plugin);
         configuration.OfficialProviderEnabled = el('Official').checked;
+        configuration.AutomaticMetadataSync = el('AutoSync').checked;
         configuration.MetadataProviders = providerConfig;
         await ApiClient.updatePluginConfiguration(plugin, configuration);
         message('ProviderStatus', 'Providers saved.');
     }, 'ProviderStatus');
-    el('SettingsButton').onclick = () => {
-        const open = el('Settings').hidden;
-        show('Settings', open);
-        el('SettingsButton').setAttribute('aria-expanded', String(open));
+    function activateTab(name, focus = false) {
+        for (const tab of ['Records', 'Settings']) {
+            const active = tab === name;
+            show(tab, active);
+            el(tab + 'Tab').setAttribute('aria-selected', String(active));
+            el(tab + 'Tab').tabIndex = active ? 0 : -1;
+        }
+        if (focus) el(name + 'Tab').focus();
+    }
+    for (const name of ['Records', 'Settings']) {
+        el(name + 'Tab').onclick = () => activateTab(name);
+        el(name + 'Tab').onkeydown = event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            activateTab(event.key === 'Home' ? 'Records' : event.key === 'End' ? 'Settings'
+                : name === 'Records' ? 'Settings' : 'Records', true);
+        };
+    }
+
+    el('WordAppearance').onsubmit = event => {
+        event.preventDefault();
+        run('WordsSave', async () => {
+            const config = await ApiClient.getPluginConfiguration(plugin);
+            config.WordDisplayLabels = [...el('WordLabels').querySelectorAll('input')]
+                .filter(input => input.value.trim() && input.value.trim() !== input.placeholder)
+                .map(input => ({Word: input.name, Label: input.value.trim()}));
+            await ApiClient.updatePluginConfiguration(plugin, config);
+            setWordCatalog((await json('CleanFin/Preferences')).words);
+            message('WordsStatus', 'Word appearance saved.');
+        }, 'WordsStatus');
     };
 
     el('Hls').onsubmit = async event => {
@@ -1219,10 +1323,15 @@
     };
 
     page.addEventListener('pageshow', async () => {
+        if (!wordCatalog.length) {
+            json('CleanFin/Preferences').then(data => setWordCatalog(data.words))
+                .catch(error => message('WordsStatus', error.message));
+        }
         if (providersLoaded) return;
         try {
             const config = await ApiClient.getPluginConfiguration(plugin);
             el('Official').checked = field(config, 'officialProviderEnabled') !== false;
+            el('AutoSync').checked = field(config, 'automaticMetadataSync') !== false;
             providerConfig = (field(config, 'metadataProviders') || []).map(provider => ({
                 Name: field(provider, 'name'), ManifestUrl: field(provider, 'manifestUrl'), Enabled: field(provider, 'enabled') !== false
             }));

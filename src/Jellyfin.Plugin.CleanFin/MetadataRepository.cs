@@ -66,6 +66,11 @@ internal static class MetadataRepository
         var catalog = await Catalog(manifest, ct);
         var entry = catalog.Records.FirstOrDefault(row => row.Path == path && Matches(row, media))
             ?? throw new FormatException("This record is no longer listed as compatible.");
+        return await Download(manifest, entry, media, ct);
+    }
+
+    internal static async Task<PortableRecord> Download(Uri manifest, CatalogEntry entry, MediaSelection media, CancellationToken ct)
+    {
         var record = await Read<PortableRecord>(new Uri(manifest, entry.Path), 1_000_000, ct);
         record.Validate();
         if (!record.MatchesIdentity(media.Identity) || !record.MatchesTrack(media)
@@ -78,10 +83,28 @@ internal static class MetadataRepository
 
     private static bool Matches(CatalogEntry row, MediaSelection media) =>
         media.Identity.MatchesIds(row.TmdbId, row.ImdbId)
-        && PortableRecord.NormalizeLanguage(row.AudioLanguage) == media.Track.Language
+        && PortableRecord.NormalizeLanguage(row.AudioLanguage) == PortableRecord.NormalizeLanguage(media.Track.Language)
         && Math.Abs(row.RuntimeMs - media.Identity.RuntimeMs) <= PortableRecord.RuntimeToleranceMs;
 
-    private static async Task<ProviderCatalog> Catalog(Uri manifest, CancellationToken ct)
+    internal static CatalogEntry[] MatchingEditions(MediaSelection media, IEnumerable<CatalogEntry> rows, int sameRuntimeVersions)
+    {
+        var exact = rows.Where(row => row.RuntimeMs == media.Identity.RuntimeMs
+            && media.Identity.MatchesIds(row.TmdbId, row.ImdbId)
+            && PortableRecord.NormalizeLanguage(row.AudioLanguage) == media.Track.Language).ToArray();
+        var filename = Path.GetFileNameWithoutExtension(media.Path);
+        var separator = filename.LastIndexOf(" - ", StringComparison.Ordinal);
+        var versionName = separator < 0 ? null : filename[(separator + 3)..].Trim();
+        var named = exact.Where(row => string.Equals(row.Edition.Trim(), versionName, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (named.Length > 0) return named;
+
+        var hasEditionMarker = versionName is not null && Regex.IsMatch(versionName,
+            @"\b(?:cut|edition|extended|theatrical|unrated|restored|remastered)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return !hasEditionMarker && sameRuntimeVersions == 1
+            && exact.Select(row => row.Edition.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 ? exact : [];
+    }
+
+    internal static async Task<ProviderCatalog> Catalog(Uri manifest, CancellationToken ct)
     {
         var catalog = await Read<ProviderCatalog>(manifest, 4_000_000, ct);
         if (catalog.SchemaVersion != 1 || catalog.Records is null || catalog.Records.Any(row => row is null

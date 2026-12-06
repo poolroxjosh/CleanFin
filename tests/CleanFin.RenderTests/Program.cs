@@ -47,7 +47,39 @@ try
     Require(!record.MatchesIdentity(identity with { TmdbId = "321" }), "A conflicting title ID is rejected.");
     Require(!record.MatchesTrack(media with { Track = new AudioTrack(1, "fra", "French") }), "A mismatched audio language is rejected.");
     Require(!record.MatchesTrack(media with { Identity = identity with { RuntimeMs = 10000 } }), "A mismatched runtime is rejected.");
-    Console.WriteLine("Passed record matching, overlapping skips, decoded frame exclusion, audio muting, output duration, and clipped preview.");
+    foreach (var (input, expected) in new[] { ("und", "und"), ("ivl", "und"), ("en-US", "eng"), ("fre", "fra"), ("qaa", "qaa") })
+        Require(PortableRecord.NormalizeLanguage(input) == expected && PortableRecord.NormalizeLanguage(expected) == expected,
+            "Audio language normalization must be stable for " + input);
+    Require((record with { AudioLanguage = "und" }).MatchesTrack(media with { Track = new AudioTrack(7, "und", "Unknown") }),
+        "A new manual record must save against the same unspecified track.");
+    Require((record with { AudioLanguage = "ivl" }).MatchesTrack(media with { Track = new AudioTrack(7, "und", "Unknown") }),
+        "Legacy unspecified language codes remain compatible.");
+    Require(!(record with { Events = [new(7800, 8000, "mute", "language")] })
+        .MatchesTrack(media with { Identity = identity with { RuntimeMs = 7900 } }), "Reject an event past the actual video runtime.");
+
+    var standard = new CatalogEntry("123", null, "Theatrical", 8000, "en", 1, "regular.json");
+    var other = standard with { Edition = "Extended", Path = "extended.json" };
+    Require(MetadataRepository.MatchingEditions(media, [standard], 1).SequenceEqual([standard]), "One exact catalog edition can sync.");
+    Require(MetadataRepository.MatchingEditions(media, [standard with { RuntimeMs = 8100 }], 1).Length == 0,
+        "Approximate runtimes require manual review.");
+    Require(MetadataRepository.MatchingEditions(media, [standard, other], 1).Length == 0
+        && MetadataRepository.MatchingEditions(media, [standard], 2).Length == 0, "Ambiguous cuts must remain manual.");
+    Require(MetadataRepository.MatchingEditions(media with { Path = "Synthetic media - Extended.mkv" }, [standard, other], 2)
+        .SequenceEqual([other]), "An explicitly named matching release can resolve ambiguity.");
+    Require(MetadataRepository.MatchingEditions(media with { Path = "Synthetic media - Extended.mkv" }, [standard], 1).Length == 0,
+        "An explicitly named different cut must remain manual.");
+
+    var preferences = new UserFilterPreferences(true, ["fuck"]);
+    var oldLabel = new FilterRange(100, 200, "mute", "language", WordPreferences.Mask("motherfucking"));
+    Require(!WordPreferences.Includes(preferences, oldLabel)
+        && !WordPreferences.Includes(preferences, oldLabel with { Label = "fucking" })
+        && !WordPreferences.Includes(preferences, oldLabel with { Label = "Custom label", WordFamily = "fuck" }),
+        "A single choice applies to masked, literal, and explicitly tagged variants.");
+    Require(WordPreferences.Includes(preferences, oldLabel with { Label = "h**l" })
+        && WordPreferences.Includes(preferences, events[0]), "Other words and categories keep their own behavior.");
+    Require(!WordPreferences.Includes(preferences with { Enabled = false }, oldLabel with { Label = "h**l" }),
+        "Account filtering can be switched off.");
+    Console.WriteLine("Passed record matching, catalog edition selection, word preferences, and decoded filtered playback.");
 }
 finally
 {

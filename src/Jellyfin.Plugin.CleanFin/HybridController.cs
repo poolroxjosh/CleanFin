@@ -190,8 +190,8 @@ public sealed class HybridController(MediaSelections selections, IMediaEncoder e
             var source = request.Source ?? previous!.MediaSourceId;
             var audio = request.Audio ?? previous!.AudioStreamIndex;
             var media = selections.Resolve(item, source, audio);
-            var binding = request.Source.HasValue ? media.Binding : null;
-            var record = previous ?? RecordEngine.LoadAnalysis(item, source, audio, media.Binding);
+            var binding = request.Source.HasValue ? media.AnalysisBinding : null;
+            var record = previous ?? RecordEngine.LoadAnalysis(item, source, audio, media.AnalysisBinding);
             if (record is null) return NotFound("Detect profanity for this track first.");
             var original = System.Text.Json.JsonSerializer.Serialize(record, RecordEngine.Json);
             var candidates=record.Events.Where(e=>(e.TimingPrecision=="cue"&&e.TimingSource=="subtitle") || (e.OriginalCueStartMs.HasValue && e.OriginalCueEndMs.HasValue && e.TimingPrecision=="word-estimate")).OrderBy(e=>e.OriginalCueStartMs??e.StartMs).ToList();

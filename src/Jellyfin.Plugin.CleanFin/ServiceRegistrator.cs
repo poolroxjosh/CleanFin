@@ -21,6 +21,7 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
             MuteTranscodeProxy.Registered = true;
         }
         services.AddScoped<PlaybackDiagnosticsFilter>();
+        services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, WebSettingsStartupFilter>();
         services.AddScoped<MediaSelections>();
         services.AddSingleton<FilteredPlayback>();
         services.Configure<MvcOptions>(options => options.Filters.AddService<PlaybackDiagnosticsFilter>());
