@@ -72,7 +72,7 @@ public static class RecordEngine
     {
         Validate(r);
         // Manual records never assert complete dictionary coverage.
-        r.ReviewStatus = "unreviewed";
+        r.ReviewStatus = r.Events.Count>0 && r.Events.All(e=>e.TimingPrecision=="manual") ? "events-reviewed" : "unreviewed";
         if (!scanned) r.AnalyzerVersion = "manual";
         var dir = Plugin.Instance!.RecordDirectory;
         Directory.CreateDirectory(dir);
