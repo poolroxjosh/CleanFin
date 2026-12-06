@@ -19,11 +19,11 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
 {
     private static readonly SemaphoreSlim Gate = new(1);
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(30) };
-    private static readonly string[] Models = ["tiny.en","base.en","small.en"];
+    private static readonly string[] Models = ["tiny.en","base.en","small.en","alignment.en"];
     private static string ModelPath(string model)
     {
         if (!Models.Contains(model)) throw new FormatException("Unknown model.");
-        return Path.Combine(Plugin.Instance!.RecordDirectory,"models","ggml-"+model+".bin");
+        return Path.Combine(Plugin.Instance!.RecordDirectory,"models",model=="alignment.en"?"alignment.en.onnx":"ggml-"+model+".bin");
     }
     [HttpGet("models")]
     public IActionResult ListModels() => Ok(Models.Select(m=>new { id=m, installed=System.IO.File.Exists(ModelPath(m)), bytes=System.IO.File.Exists(ModelPath(m))?new FileInfo(ModelPath(m)).Length:0 }));
@@ -35,6 +35,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
         var path=ModelPath(model); var temp=path+".partial";
         try
         {
+            if(model=="alignment.en"){await InstallAlignment(ct);return Ok();}
             if(System.IO.File.Exists(path)) return Ok();
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using var response=await Http.GetAsync("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-"+model+".bin",HttpCompletionOption.ResponseHeadersRead,ct);
@@ -60,7 +61,28 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
     {
         if(!Models.Contains(model))return BadRequest("Unknown model.");
         if(!await Gate.WaitAsync(0,ct))return Conflict("Model or analysis in use.");
-        try{System.IO.File.Delete(ModelPath(model));return Ok();}finally{Gate.Release();}
+        try{System.IO.File.Delete(ModelPath(model));if(model=="alignment.en"&&Directory.Exists(AlignmentRoot))Directory.Delete(AlignmentRoot,true);return Ok();}finally{Gate.Release();}
+    }
+    private static string AlignmentRoot=>Path.Combine(Plugin.Instance!.RecordDirectory,"alignment-runtime-1");
+    private static async Task Download(string url,string path,long max,CancellationToken ct)
+    {
+        using var response=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,ct);response.EnsureSuccessStatusCode();
+        await using var input=await response.Content.ReadAsStreamAsync(ct);await using var output=System.IO.File.Create(path);
+        var buffer=new byte[65536];long total=0;int n;while((n=await input.ReadAsync(buffer,ct))>0){total+=n;if(total>max)throw new IOException("Download too large.");await output.WriteAsync(buffer.AsMemory(0,n),ct);}
+        if(total<100000)throw new IOException("Incomplete download.");
+    }
+    private static async Task InstallAlignment(CancellationToken ct)
+    {
+        if(!OperatingSystem.IsLinux()||RuntimeInformation.ProcessArchitecture!=Architecture.X64)throw new PlatformNotSupportedException("Experimental alignment supports Linux x64 only.");
+        var model=ModelPath("alignment.en");Directory.CreateDirectory(Path.GetDirectoryName(model)!);
+        var stage=AlignmentRoot+"-"+Guid.NewGuid().ToString("N");var zip=stage+".zip";var temp=model+".partial";
+        try{
+            if(!Directory.Exists(AlignmentRoot)){
+                await Download("https://github.com/poolroxjosh/CleanFin/releases/download/v0.0.7.8/alignment-linux-x64.zip",zip,200000000,ct);
+                System.IO.Compression.ZipFile.ExtractToDirectory(zip,stage);Directory.Move(stage,AlignmentRoot);
+            }
+            if(!System.IO.File.Exists(model)){await Download("https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/model_quantized.onnx",temp,110000000,ct);System.IO.File.Move(temp,model);}
+        }finally{System.IO.File.Delete(zip);System.IO.File.Delete(temp);if(Directory.Exists(stage))Directory.Delete(stage,true);}
     }
     private static string PrepareRuntime()
     {
@@ -83,6 +105,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
     }
     private sealed class EngineContext(string root) : AssemblyLoadContext("CleanFin optional speech engine",false)
     {
+        protected override IntPtr LoadUnmanagedDll(string name){var p=Path.Combine(root,"runtimes","linux-x64","native","lib"+name+".so");return System.IO.File.Exists(p)?LoadUnmanagedDllFromPath(p):IntPtr.Zero;}
         protected override System.Reflection.Assembly? Load(System.Reflection.AssemblyName name)
         {
             var path=Path.Combine(root,name.Name+".dll");
@@ -92,6 +115,11 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
     private static EngineContext? engineContext;
     private IDisposable OpenEngine(string model)
     {
+        if(model=="alignment.en"){
+            var context=new EngineContext(AlignmentRoot);
+            var assembly=context.LoadFromAssemblyPath(Path.Combine(AlignmentRoot,"CleanFin.Alignment.dll"));
+            return (IDisposable)Activator.CreateInstance(assembly.GetType("CleanFin.Alignment.Engine",true)!,ModelPath(model),AlignmentRoot)!;
+        }
         var root=PrepareRuntime();
         logger.LogInformation("CleanFin optional runtime: {OS} {Arch}; AVX2={Avx}; files={Files}",RuntimeInformation.OSDescription,RuntimeInformation.ProcessArchitecture,System.Runtime.Intrinsics.X86.Avx2.IsSupported,string.Join(",",Directory.EnumerateFiles(root,"*",SearchOption.AllDirectories).Select(p=>Path.GetRelativePath(root,p))));
         engineContext??=new EngineContext(root);
@@ -165,13 +193,16 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
             var candidates=record.Events.Where(e=>(e.TimingPrecision=="cue"&&e.TimingSource=="subtitle") || (e.OriginalCueStartMs.HasValue && e.OriginalCueEndMs.HasValue && e.TimingPrecision=="word-estimate")).OrderBy(e=>e.OriginalCueStartMs??e.StartMs).ToList();
             if(candidates.Count==0)return Ok(record);
             using var engine=OpenEngine(request.Model);
-            var recognize=engine.GetType().GetMethod("Recognize")!;
+            var alignment=request.Model=="alignment.en";
+            if(alignment&&candidates.Any(e=>string.IsNullOrWhiteSpace(e.CueText)))return BadRequest("Rescan subtitles to retain cue text before alignment.");
+            var recognize=engine.GetType().GetMethod("Recognize");
+            var align=engine.GetType().GetMethod("Align");
             var windows=new List<(long Start,long End,List<FilterEvent> Events)>();
             foreach(var e in candidates)
             {
                 long start=Math.Max(0,(e.OriginalCueStartMs??e.StartMs)-request.ContextMs),end=(e.OriginalCueEndMs??e.EndMs)+request.ContextMs;
                 if(end-start>30000)continue;
-                if(windows.Count>0&&start<=windows[^1].End&&end-windows[^1].Start<=30000){var w=windows[^1];w.Events.Add(e);windows[^1]=(w.Start,Math.Max(w.End,end),w.Events);}
+                if(!alignment&&windows.Count>0&&start<=windows[^1].End&&end-windows[^1].Start<=30000){var w=windows[^1];w.Events.Add(e);windows[^1]=(w.Start,Math.Max(w.End,end),w.Events);}
                 else windows.Add((start,end,new List<FilterEvent>{e}));
             }
             var audioTracks=media.GetMediaStreams().Where(x=>x.Type==MediaStreamType.Audio).OrderBy(x=>x.Index).ToList();
@@ -193,7 +224,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                     var stderr=process.StandardError.ReadToEndAsync();
                     try{await process.WaitForExitAsync(ct);}catch(OperationCanceledException){if(!process.HasExited)process.Kill(true);await process.WaitForExitAsync();throw;}
                     var error=await stderr;if(process.ExitCode!=0){failed++;logger.LogWarning("CleanFin audio extraction failed: {Error}",error);continue;}
-                    var relative=await (Task<List<(string Text,long Start,long End)>>)recognize.Invoke(engine,new object[]{temp,ct})!;
+                    var relative=alignment?(List<(string Text,long Start,long End)>)align!.Invoke(engine,new object[]{temp,w.Events[0].CueText!,ct})!:await (Task<List<(string Text,long Start,long End)>>)recognize!.Invoke(engine,new object[]{temp,ct})!;
                     analyzed++;
                     var words=relative.Select(x=>(x.Text,Start:w.Start+x.Start,End:w.Start+x.End)).Where(x=>x.End>x.Start&&x.End<=w.End&&x.Start>=w.Start).ToList();
                     foreach(var e in w.Events)
@@ -219,7 +250,7 @@ public sealed class HybridController(ILibraryManager library, IMediaEncoder enco
                             continue;
                         }
                         e.OriginalCueStartMs=cueStart;e.OriginalCueEndMs=cueEnd;
-                        e.StartMs=hits[0].Start;e.EndMs=hits[0].End;e.TimingSource="whisper-"+request.Model;e.TimingPrecision="word-estimate";refined++;
+                        e.StartMs=hits[0].Start;e.EndMs=hits[0].End;e.TimingSource=alignment?"ctc-alignment":"whisper-"+request.Model;e.TimingPrecision="word-estimate";refined++;
                         logger.LogInformation("CleanFin refined cue={Start}-{End} to={WordStart}-{WordEnd}",cueStart,cueEnd,e.StartMs,e.EndMs);
                     }
                 }

@@ -24,7 +24,7 @@ public static class SubtitleScanner
             var tail=text[(m.Index+m.Length)..(i+1<matches.Count?matches[i+1].Index:text.Length)].TrimStart('\r','\n');
             var cue=Regex.Split(tail,@"\r?\n\s*\r?\n",RegexOptions.None,TimeSpan.FromSeconds(2))[0];
             cue=System.Net.WebUtility.HtmlDecode(Regex.Replace(cue,@"<[^>]*>|\{[^}]*\}",""));
-            foreach(var p in patterns) if(p.Pattern.IsMatch(cue)) events.Add(new FilterEvent{StartMs=start,EndMs=end,ContentId="language.en."+p.Word,TimingSource="subtitle",TimingPrecision="cue"});
+            foreach(var p in patterns) if(p.Pattern.IsMatch(cue)) events.Add(new FilterEvent{StartMs=start,EndMs=end,ContentId="language.en."+p.Word,CueText=cue,TimingSource="subtitle",TimingPrecision="cue"});
             if(events.Count>1000) throw new FormatException("Too many events for this experimental release.");
         }
         return events;
