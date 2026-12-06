@@ -103,7 +103,7 @@
         </details>
         <details open>
             <summary>Word appearance</summary>
-            <p class="cf-muted">Set the labels CleanFin shows in the record editor and user preferences.</p>
+            <p class="cf-muted">Choose how each word appears in the Jellyfin user settings menu.</p>
             <form id="cfWordAppearance">
                 <div class="cf-word-grid" id="cfWordLabels"></div>
                 <button id="cfWordsSave" type="submit" class="cf-primary" disabled>Save word appearance</button>
@@ -288,33 +288,21 @@
     };
     let sources = [], state = null, record = null, dirty = false, eventIndex = null;
     let selectionPending = false, previewUrl = null;
-    let wordCatalog = [], displayedWords = new Map(), labelPattern = null;
-    const isLanguage = event => event?.category === 'language' || event?.category?.startsWith('language.');
-    const wordKey = word => word.toLowerCase().replaceAll(' ', '-');
-    const escapePattern = input => input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-    function displayLabel(event) {
-        if (!event) return '';
-        const family = wordCatalog.find(word => word.id === event.wordFamily);
-        if (!event.label) return family?.label || '';
-        if (!labelPattern) return isLanguage(event) ? 'Language event' : event.label;
-        return event.label.replace(labelPattern, match => displayedWords.get(wordKey(match)));
-    }
+    let wordCatalog = [];
+    const wordLabelsPath = 'CleanFin/Preferences/word-labels';
+    const eventLabel = event => event?.label || (event?.word || event?.wordFamily || '').replaceAll('-', ' ');
+    const isLanguage = category => category === 'language' || category.startsWith('language.');
 
     function setWordCatalog(words) {
         wordCatalog = words;
-        displayedWords = new Map();
-        for (const entry of words) {
-            for (const {word, masked} of entry.variants) {
-                const label = entry.label === entry.defaultLabel ? masked.replaceAll('-', ' ') : entry.label;
-                displayedWords.set(word, label);
-                displayedWords.set(masked, label);
-            }
-        }
-        const matches = [...displayedWords.keys()].sort((a, b) => b.length - a.length)
-            .map(word => escapePattern(word).replaceAll('-', '[- ]'));
-        labelPattern = matches.length ? new RegExp('(?<![a-z0-9*])(?:' + matches.join('|') + ')(?![a-z0-9*])', 'gi') : null;
-        populateWordFamily();
+        const node = el('WordFamily');
+        const event = record?.events[eventIndex];
+        const previous = node.options.length ? node.value : event?.wordFamily;
+        const unchanged = eventIndex !== null && !eventChanged();
+        choices(node, [['', 'Unspecified'], ...words.map(word => [word.id, word.word])]);
+        node.value = previous || '';
+        if (unchanged) initialEvent = eventSignature();
+
         el('WordLabels').replaceChildren(...words.map(word => {
             const label = document.createElement('label');
             const input = document.createElement('input');
@@ -322,25 +310,10 @@
             input.maxLength = 40;
             input.placeholder = word.defaultLabel;
             input.value = word.label;
-            label.append(word.defaultLabel, input);
+            label.append(word.word, input);
             return label;
         }));
         el('WordsSave').disabled = words.length === 0;
-        if (eventIndex !== null && el('Label').value === initialLabel) {
-            const event = record.events[eventIndex];
-            const unchanged = !eventChanged();
-            initialLabel = event?.label ? displayLabel(event) : '';
-            el('Label').value = initialLabel;
-            if (unchanged) initialEvent = eventSignature();
-        }
-        if (record) renderEvents();
-    }
-
-    function populateWordFamily() {
-        const node = el('WordFamily');
-        const previous = node.options.length ? node.value : record?.events[eventIndex]?.wordFamily;
-        choices(node, [['', 'Unspecified'], ...wordCatalog.map(word => [word.id, word.label])]);
-        node.value = previous || '';
     }
     let job = null, pollTimer = null, providerConfig = [], providersLoaded = false;
     const libraryUrl = () => 'CleanFin/Library/' + route();
@@ -445,7 +418,7 @@
         message('EventCount', record.events.length + (record.events.length === 1 ? ' event' : ' events'));
         record.events.forEach((event, index) => {
             const li = document.createElement('li');
-            const control = button(displayLabel(event) || (event.action === 'mute' ? 'Mute audio' : 'Skip scene'), () => selectEvent(index));
+            const control = button(eventLabel(event) || (event.action === 'mute' ? 'Mute audio' : 'Skip scene'), () => selectEvent(index));
             const timestamp = document.createElement('small');
             timestamp.textContent = time(event.startMs);
             control.append(timestamp);
@@ -461,7 +434,7 @@
         openEvent(index);
     }
 
-    let initialEvent = '', initialLabel = '';
+    let initialEvent = '';
     const eventSignature = () => ['Start', 'End', 'Action', 'Category', 'WordFamily', 'Label'].map(id => el(id).value).join('|');
     const eventChanged = () => eventSignature() !== initialEvent;
 
@@ -478,8 +451,7 @@
         el('End').value = time(event?.endMs ?? Math.min(anchor + 1000, state.starter.runtimeMs));
         el('Category').value = event?.category || 'language';
         el('WordFamily').value = event?.wordFamily || '';
-        el('Label').value = event?.label ? displayLabel(event) : '';
-        initialLabel = el('Label').value;
+        el('Label').value = event?.label || '';
         el('Audition').checked = false;
         initialEvent = eventSignature();
         show('Remove', Boolean(event));
@@ -501,10 +473,12 @@
         if (endMs <= startMs) throw Error('End must be after start.');
         if (!/^[a-z][a-z0-9.-]{0,63}$/.test(category)) throw Error('Use a category such as language or sexual-content.');
         const original = record.events[eventIndex];
-        const label = el('Label').value === initialLabel ? original?.label : el('Label').value.trim();
+        const label = el('Label').value.trim() || null;
         const wordFamily = el('WordFamily').value || (wordCatalog.length ? undefined : original?.wordFamily);
-        if (wordFamily && !isLanguage({category})) throw Error('Use a language category for a word family.');
-        return {startMs, endMs, action: el('Action').value, category, label: label || null, wordFamily};
+        if (wordFamily && !isLanguage(category)) throw Error('Use a language category for a word family.');
+        const word = isLanguage(category) && label === (original?.label || null)
+            && wordFamily === original?.wordFamily ? original?.word : undefined;
+        return {startMs, endMs, action: el('Action').value, category, label, wordFamily, word};
     }
     el('Add').onclick = () => selectEvent(record.events.length);
     el('Close').onclick = () => {
@@ -1301,7 +1275,7 @@
                 .filter(input => input.value.trim() && input.value.trim() !== input.placeholder)
                 .map(input => ({Word: input.name, Label: input.value.trim()}));
             await ApiClient.updatePluginConfiguration(plugin, config);
-            setWordCatalog((await json('CleanFin/Preferences')).words);
+            setWordCatalog(await json(wordLabelsPath));
             message('WordsStatus', 'Word appearance saved.');
         }, 'WordsStatus');
     };
@@ -1324,7 +1298,7 @@
 
     page.addEventListener('pageshow', async () => {
         if (!wordCatalog.length) {
-            json('CleanFin/Preferences').then(data => setWordCatalog(data.words))
+            json(wordLabelsPath).then(setWordCatalog)
                 .catch(error => message('WordsStatus', error.message));
         }
         if (providersLoaded) return;

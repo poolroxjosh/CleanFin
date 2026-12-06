@@ -79,6 +79,19 @@ try
         && WordPreferences.Includes(preferences, events[0]), "Other words and categories keep their own behavior.");
     Require(!WordPreferences.Includes(preferences with { Enabled = false }, oldLabel with { Label = "h**l" }),
         "Account filtering can be switched off.");
+    var recovered = WordPreferences.RestoreRecordedWord(oldLabel with { WordFamily = "fuck" });
+    Require(recovered is { Label: "motherfucking", Word: "motherfucking", WordFamily: "fuck" },
+        "Recover the literal variant from an older masked draft.");
+    var literal = WordPreferences.RestoreRecordedWord(oldLabel with { Label = "fuckers" });
+    Require(literal is { Label: "fuckers", Word: "fuckers" }
+        && !WordPreferences.Includes(preferences, literal), "New records use the literal variant in the filter.");
+    var rawRecord = (record with { Events = [recovered] }).RestoreRecordedWords();
+    rawRecord.Validate();
+    var payload = System.Text.Json.JsonSerializer.Serialize(rawRecord, RecordEngine.Json);
+    Require(payload.Contains("\"word\": \"motherfucking\"", StringComparison.Ordinal) && !payload.Contains('*'),
+        "Export JSON contains the actual word.");
+    Require(WordPreferences.RestoreRecordedWord(oldLabel with { Label = "x***z" }) is { Label: "x***z", Word: null },
+        "Legacy annotations with no recoverable dictionary match must not be guessed.");
     Console.WriteLine("Passed record matching, catalog edition selection, word preferences, and decoded filtered playback.");
 }
 finally

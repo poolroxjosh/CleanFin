@@ -44,7 +44,8 @@ public sealed class WebSettingsStartupFilter : IStartupFilter
             var end = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
             if (end >= 0 && !html.Contains("CleanFin/Web/client.js", StringComparison.Ordinal))
             {
-                var script = (webRoot ? "./" : "../") + "CleanFin/Web/client.js";
+                var version = typeof(WebSettingsStartupFilter).Assembly.GetName().Version;
+                var script = (webRoot ? "./" : "../") + $"CleanFin/Web/client.js?v={version}";
                 var bytes = Encoding.UTF8.GetBytes(html.Insert(end, $"<script defer src=\"{script}\"></script>"));
                 response.ContentLength = bytes.Length;
                 response.Headers.Remove("Accept-Ranges");

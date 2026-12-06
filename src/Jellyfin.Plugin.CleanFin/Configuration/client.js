@@ -1,22 +1,50 @@
 (() => {
-    const menuLinkId = 'cleanfin-account-link';
     const playerPath = 'CleanFin/Playback/account/';
     const getField = (value, name) => value[name] ?? value[name[0].toUpperCase() + name.slice(1)];
+    const menuText = 'CleanFin – User Settings';
 
-    function addMenuLink() {
-        if (document.getElementById(menuLinkId)) return;
-        const section = document.querySelector('#myPreferencesMenuPage .verticalSection');
-        if (!section) return;
-        const link = document.createElement('a', {is: 'emby-linkbutton'});
-        link.id = menuLinkId;
-        link.href = '#';
-        link.className = 'listItem-border emby-button';
-        link.innerHTML = '<div class="listItem"><span class="material-icons listItemIcon listItemIcon-transparent tune" aria-hidden="true"></span><div class="listItemBody"><div class="listItemBodyText">CleanFin – User Settings</div></div></div>';
+    function showSettings(link) {
+        if (window.ApiClient?.getCurrentUserId()) openPreferences(link);
+    }
+
+    function addMenuLinks() {
+        const page = document.getElementById('myPreferencesMenuPage');
+        const section = page?.querySelector('.verticalSection')
+            ?? page?.querySelector('a[href*="/mypreferencesplayback"]')?.parentElement;
+        if (section && !section.querySelector('[data-cleanfin-settings]')) {
+            // A plain link works with Jellyfin's legacy custom-element shim and React layouts.
+            const link = document.createElement('a');
+            link.id = 'cleanfin-account-link';
+            link.dataset.cleanfinSettings = '';
+            link.href = '#/mypreferencesmenu';
+            link.className = 'listItem-border emby-button';
+            link.style.cssText = 'display:block;padding:0;margin:0';
+            link.innerHTML = '<div class="listItem"><span class="material-icons listItemIcon listItemIcon-transparent tune" aria-hidden="true"></span><div class="listItemBody"><div class="listItemBodyText"></div></div></div>';
+            link.querySelector('.listItemBodyText').textContent = menuText;
+            link.onclick = event => {
+                event.preventDefault();
+                showSettings(link);
+            };
+            section.append(link);
+        }
+
+        const menu = document.getElementById('app-user-menu');
+        const settings = menu?.querySelector('a[href*="/mypreferencesmenu"]');
+        if (!settings || menu.querySelector('[data-cleanfin-settings]')) return;
+        const link = document.createElement('a');
+        link.dataset.cleanfinSettings = '';
+        link.href = settings.href;
+        link.className = settings.className;
+        link.setAttribute('role', 'menuitem');
+        link.tabIndex = -1;
+        link.textContent = menuText;
         link.onclick = event => {
             event.preventDefault();
-            if (window.ApiClient?.getCurrentUserId()) openPreferences(link);
+            const trigger = document.querySelector('[aria-controls="app-user-menu"]');
+            link.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+            showSettings(trigger || link);
         };
-        section.append(link);
+        settings.after(link);
     }
 
     async function request(path, method = 'GET', data, query, signal) {
@@ -261,6 +289,8 @@
         part('cancel').onclick = () => { clearPlayer(); tell('play', 'Preparation cancelled.'); };
     }
 
-    addMenuLink();
-    new MutationObserver(addMenuLink).observe(document.body, {childList: true, subtree: true});
+    addMenuLinks();
+    new MutationObserver(addMenuLinks).observe(document.body, {childList: true, subtree: true, attributes: true,
+        attributeFilter: ['id', 'href']});
+    window.addEventListener('hashchange', addMenuLinks);
 })();

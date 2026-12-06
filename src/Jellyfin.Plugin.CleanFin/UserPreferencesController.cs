@@ -18,7 +18,19 @@ public sealed class UserPreferencesController : ControllerBase
     {
         if (!TryGetAccount(User, out var user)) return Forbid();
         Response.Headers.CacheControl = "no-store";
-        return new JsonResult(new { preferences = WordPreferences.Read(user), words = WordPreferences.DisplayWords() }, RecordEngine.Json);
+        return new JsonResult(new
+        {
+            preferences = WordPreferences.Read(user),
+            words = WordPreferences.DisplayWords().Select(word => new { word.Id, word.Label })
+        }, RecordEngine.Json);
+    }
+
+    [Authorize(Policy = "RequiresElevation")]
+    [HttpGet("Preferences/word-labels")]
+    public IActionResult GetWordLabels()
+    {
+        Response.Headers.CacheControl = "no-store";
+        return new JsonResult(WordPreferences.DisplayWords(), RecordEngine.Json);
     }
 
     [HttpPut("Preferences")]

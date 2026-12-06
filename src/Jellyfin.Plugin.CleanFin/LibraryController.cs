@@ -137,7 +137,6 @@ public sealed class LibraryController(MediaSelections media) : ControllerBase
                 .Select(e =>
                 {
                     var word = e.ContentId["language.en.".Length..];
-                    return new FilterRange(e.StartMs, e.EndMs, "mute", "language", WordPreferences.Mask(word).Replace('-', ' '),
-                        WordPreferences.Families[word]);
+                    return new FilterRange(e.StartMs, e.EndMs, "mute", "language", word.Replace('-', ' '), WordPreferences.Families[word], word);
                 }).ToArray());
 }

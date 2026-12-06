@@ -78,7 +78,7 @@ internal static class MetadataRepository
             || record.Edition != entry.Edition || record.RuntimeMs != entry.RuntimeMs
             || record.AudioLanguage != entry.AudioLanguage || record.Revision != entry.Revision)
             throw new FormatException("The downloaded record does not match its catalog entry or this track.");
-        return record;
+        return record.RestoreRecordedWords();
     }
 
     private static bool Matches(CatalogEntry row, MediaSelection media) =>

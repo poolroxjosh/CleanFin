@@ -5,7 +5,9 @@ namespace Jellyfin.Plugin.CleanFin;
 
 public sealed record FilterRange(long StartMs, long EndMs, string Action, string Category, string? Label = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? WordFamily = null);
+    string? WordFamily = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Word = null);
 
 public sealed record PortableRecord(
     int SchemaVersion,
@@ -40,12 +42,18 @@ public sealed record PortableRecord(
                 || range.Category is null || !Regex.IsMatch(range.Category, @"^[a-z][a-z0-9.-]{0,63}\z")
                 || range.Label?.Length > 160
                 || range.WordFamily is not null && (!WordPreferences.Words.Contains(range.WordFamily, StringComparer.Ordinal)
-                    || !WordPreferences.IsLanguage(range.Category)))
+                    || !WordPreferences.IsLanguage(range.Category))
+                || range.Word is not null && (!WordPreferences.IsLanguage(range.Category)
+                    || !WordPreferences.Families.TryGetValue(range.Word, out var family)
+                    || range.WordFamily is not null && range.WordFamily != family))
             {
                 throw new FormatException("Every event needs a valid time range within the runtime, an action, and a category.");
             }
         }
     }
+
+    internal PortableRecord RestoreRecordedWords() =>
+        this with { Events = Events.Select(WordPreferences.RestoreRecordedWord).ToArray() };
 
     internal bool MatchesIdentity(MediaIdentity identity) => identity.MatchesIds(TmdbId, ImdbId);
 

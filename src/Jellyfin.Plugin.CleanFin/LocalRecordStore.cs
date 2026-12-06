@@ -24,7 +24,7 @@ internal static class LocalRecordStore
             var record = JsonSerializer.Deserialize<SavedRecord>(File.ReadAllText(RecordPath(item, source, audio)), RecordEngine.Json)
                 ?? throw new FormatException("The saved record is empty.");
             record.Record.Validate();
-            return record;
+            return record with { Record = record.Record.RestoreRecordedWords() };
         }
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
@@ -35,6 +35,7 @@ internal static class LocalRecordStore
         lock (WriteLock)
         {
             if (Read(item, source, audio)?.Version != expected) return null;
+            record = record with { Record = record.Record.RestoreRecordedWords() };
             var path = RecordPath(item, source, audio);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

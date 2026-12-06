@@ -24,9 +24,9 @@ Each new installable build needs a higher four-part version in the project and a
 
 Enable catalogs and automatic downloads under **Settings → Metadata providers**. Jellyfin runs **Sync CleanFin metadata** at startup and daily by default. You can also run it from **Dashboard → Scheduled Tasks**. Automatic matching uses shared title IDs, the exact runtime, and an unambiguous edition and audio language. The [provider format](database/README.md) explains how to name editions and publish records. The official provider points to `poolroxjosh/CleanFin-Database`. The included starter catalog has no records.
 
-Use **Settings → Word appearance** to customize the labels CleanFin shows. Word-family choices cover the variants in the dictionary, and exported records retain their original labels and optional word-family IDs.
+Use **Settings → Word appearance** to customize the labels in users’ settings menus. The admin editor and exported records show the literal words. Word-family choices cover the variants in the dictionary.
 
-In Jellyfin web, open **User settings → CleanFin – User Settings**. Enable content filtering, choose your words, and save your preferences. Use **Watch with CleanFin** there to search for a title and start playback with those preferences. The choices are saved on the server for each account.
+In Jellyfin web, open **Settings → CleanFin – User Settings** or use the shortcut in the Modern layout’s avatar menu. Enable content filtering, choose your words, and save your preferences. Use **Watch with CleanFin** there to search for a title and start playback with those preferences. The choices are saved on the server for each account.
 
 ## Playback scope
 
