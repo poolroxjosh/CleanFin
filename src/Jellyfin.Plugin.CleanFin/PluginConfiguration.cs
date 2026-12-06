@@ -2,6 +2,8 @@ using MediaBrowser.Model.Plugins;
 namespace Jellyfin.Plugin.CleanFin;
 public sealed class PluginConfiguration : BasePluginConfiguration
 {
+    public bool OfficialProviderEnabled { get; set; } = true;
+    public MetadataProvider[] MetadataProviders { get; set; } = [];
     public bool DiagnosticsEnabled { get; set; }
     public bool UseLocalRecord { get; set; }
     public int PaddingBeforeMs { get; set; } = 100;
