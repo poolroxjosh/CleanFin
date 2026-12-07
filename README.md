@@ -1,35 +1,141 @@
 # CleanFin
 
-CleanFin adds database-driven filtering to Jellyfin 12. CleanFin downloads matching movie records from enabled catalogs. Administrators can review or create records for specific video versions and audio tracks. Jellyfin web users can choose which words CleanFin filters during playback.
+**Customizable content filtering for Jellyfin.**
 
-## Install from Jellyfin
+[![GitHub releases](https://img.shields.io/github/v/release/poolroxjosh/CleanFin?include_prereleases&label=release)](https://github.com/poolroxjosh/CleanFin/releases)
+[![Jellyfin](https://img.shields.io/badge/Jellyfin-12-00a4dc)](https://jellyfin.org/)
+[![Channel](https://img.shields.io/badge/channel-beta-orange)](https://github.com/poolroxjosh/CleanFin/tree/beta)
 
-| Channel | Repository URL |
-| --- | --- |
-| Stable | [main/manifest.json](https://raw.githubusercontent.com/poolroxjosh/CleanFin/main/manifest.json) |
-| Beta | [beta/manifest-beta.json](https://raw.githubusercontent.com/poolroxjosh/CleanFin/beta/manifest-beta.json) |
+## Overview
 
-1. In Jellyfin 12, open **Dashboard → Plugins → Manage Repositories** and add the URL for your preferred channel. Name the entry **CleanFin Beta** or **CleanFin Stable**.
-2. If you're switching channels, disable the other CleanFin repository entry. Both channels share one plugin ID, so only one version of CleanFin can be active on a server.
-3. Return to **Plugins**, choose **All**, and open **CleanFin**. Select the version under **Install**, confirm, and restart Jellyfin. GitHub prerelease `v0.0.9.1-beta.1` appears in Jellyfin as `0.0.9.1`.
+CleanFin is a Jellyfin plugin that allows users to filter unwanted language and selected scenes during playback without modifying their original media files. Each user can choose which words to filter according to their own preferences.
 
-Each new installable build needs a higher four-part version in the project and at the start of the release workflow name. The workflow checks both before building. Jellyfin uses that numeric version for updates, and GitHub uses the beta suffix to label prereleases.
+Filtering is driven by timestamp metadata from the community-maintained [CleanFin Database](https://github.com/poolroxjosh/Cleanfin-Database). Administrators can also generate, review, and edit filtering records for their own media libraries.
 
-## Use CleanFin
+> [!NOTE]
+> CleanFin is currently in beta. Filtered playback is supported in Jellyfin Web; native client support and administrator-enforced parental restrictions are not yet available.
 
-1. In the Jellyfin dashboard, open **Plugins → CleanFin** and search for a movie or episode.
-2. Select the video version and embedded audio track in **Records**. CleanFin shows downloaded records and checks the database for tracks with no saved record. If you need a record, choose English subtitles to detect profanity, import JSON, or start a manual record. You can also reopen a detection draft.
-3. Select an event to load its audio waveform. Click the waveform to seek, drag **In** and **Out** to trim, and use **Preview mute** to hear the selection silenced. Use the full-title slider to jump to another part of the video. **Exact timestamps and clip position** accepts seconds, `hh:mm:ss.mmm`, or values with the `ms` suffix. **Keep & next** lets you step through a draft.
-4. Confirm that the timing matches your copy and save. Select the categories and click **Prepare filtered video**. Use **Export saved JSON** to share the record through a repository pull request.
+## Installation
 
-Enable catalogs and automatic downloads under **Settings → Metadata providers**. Jellyfin runs **Sync CleanFin metadata** at startup and daily by default. You can also run it from **Dashboard → Scheduled Tasks**. Automatic matching uses shared title IDs, the exact runtime, and an unambiguous edition and audio language. The [provider format](database/README.md) explains how to name editions and publish records. The official provider points to `poolroxjosh/CleanFin-Database`. The included starter catalog has no records.
+CleanFin can be installed directly through Jellyfin's plugin catalog. No manual compilation is required.
 
-Use **Settings → Word appearance** to customize labels in the user menu. The admin editor and exported records show the literal words. The same dictionary groups related words in preferences, recognizes supported variants in subtitle scans, and matches recorded events during playback.
+### 1. Add the plugin repository
 
-In Jellyfin Web, open **Settings → CleanFin** or select **CleanFin** from the Modern layout’s avatar menu. Enable content filtering and choose word groups or individual variants. Changes save automatically.
+In Jellyfin 12, open **Dashboard → Plugins → Manage Repositories** and add one of the following repositories.
 
-## Playback scope
+**Beta (development releases)**
 
-Play a video from the Jellyfin Web library as usual. CleanFin uses the selected video version and audio track, then streams selected mutes and skips as HLS segments. A verified record with no events selected by your preferences plays normally. When CleanFin cannot apply filtering, **Go back** cancels the request and **Watch anyway** allows unfiltered playback for that attempt.
+Repository name: `CleanFin Beta`
 
-Filtered HLS uses H.264/AAC stereo at up to 1080p and omits subtitles. Skips shorten the playback timeline. If you resume a title after changing its skips or switching back to unfiltered playback, the position may shift. This beta integrates with Jellyfin Web. Native clients use their own playback flows. Admin-enforced parental restrictions are planned.
+```text
+https://raw.githubusercontent.com/poolroxjosh/CleanFin/beta/manifest-beta.json
+```
+
+**Stable**
+
+Repository name: `CleanFin Stable`
+
+```text
+https://raw.githubusercontent.com/poolroxjosh/CleanFin/main/manifest.json
+```
+
+Enable only one CleanFin repository at a time. Both channels share the same plugin ID.
+
+### 2. Install CleanFin
+
+1. Return to **Dashboard → Plugins** and select **All**.
+2. Find **CleanFin** in the plugin catalog.
+3. Select an available version and click **Install**.
+4. Restart Jellyfin.
+
+Beta releases appear in Jellyfin using their numeric version, without the GitHub prerelease suffix.
+
+## Features
+
+- **Personalized profanity filtering:** Choose individual words or related word groups in your user settings.
+- **Community metadata:** Automatically download compatible filtering records from the official database.
+- **Custom metadata providers:** Connect additional compatible catalogs.
+- **Automatic profanity detection:** Generate draft filtering records from English subtitles.
+- **Manual record editing:** Adjust timestamps using audio waveforms and listen to muted previews.
+- **JSON import and export:** Share filtering metadata without distributing media files.
+- **Playback warnings:** Choose whether to continue unfiltered when CleanFin cannot apply filtering.
+- **Original media preservation:** Filtering does not modify your source movie or episode files.
+
+## Getting started
+
+### For viewers
+
+1. In Jellyfin Web, open **Settings → CleanFin**. In the Modern layout, CleanFin is also available from the avatar menu.
+2. Enable content filtering and select the words or word groups you want muted. Preferences save automatically.
+3. Play a movie or episode as usual.
+
+When compatible filtering data is available, CleanFin applies the selected filters. If filtering is unavailable, **Go back** cancels playback and **Watch anyway** allows unfiltered playback for that attempt.
+
+### For server administrators
+
+Open **Dashboard → Plugins → CleanFin** to manage filtering records and plugin settings.
+
+#### Synchronize the metadata database
+
+Under **Settings → Metadata providers**, enable the official catalog and automatic synchronization. CleanFin checks for compatible records at startup and daily by default. To synchronize immediately, run **Sync CleanFin metadata** under **Dashboard → Scheduled Tasks**.
+
+Records are matched using TMDB or IMDb identifiers, runtime, edition, and audio language. Automatic matching requires an exact runtime and an unambiguous edition and audio track.
+
+#### Create or edit a filtering record
+
+1. Open **Records** and search for a movie or episode.
+2. Select the correct video version and embedded audio track.
+3. Use an available database record, detect profanity from English subtitles, import JSON, or create a record manually.
+4. Select an event to inspect its waveform. Drag **In** and **Out** to adjust timing, and use **Preview mute** to check the result. Use the full-title slider to navigate the media.
+5. Review the complete title before marking its coverage as reviewed, then save the record.
+6. Select the relevant categories and use **Prepare filtered video** where needed in the current beta.
+
+The editor accepts exact timestamps in seconds, `hh:mm:ss.mmm`, or milliseconds with the `ms` suffix. **Keep & next** helps review detection drafts one event at a time.
+
+Administrators can also customize the display of profanity labels under **Settings → Word appearance**. The editor and exported records retain the literal words.
+
+## CleanFin Database
+
+The [official metadata database](https://github.com/poolroxjosh/Cleanfin-Database) is a separate public repository containing reviewed filtering timestamps. Its catalog is available at:
+
+```text
+https://raw.githubusercontent.com/poolroxjosh/Cleanfin-Database/main/manifest.json
+```
+
+The official provider is built into CleanFin. There is no need to add it as a custom provider.
+
+### Contributing filtering records
+
+Community contributions help expand the number of supported titles.
+
+1. Create and carefully review a filtering record for the correct edition and audio track.
+2. Save the record and select **Export saved JSON**.
+3. Submit the JSON file through a pull request to the [CleanFin Database](https://github.com/poolroxjosh/Cleanfin-Database).
+
+The database automatically validates records and regenerates its manifest after changes are merged. See the [database contribution instructions](https://github.com/poolroxjosh/Cleanfin-Database/blob/main/README.md) for file naming, directory structure, and revision requirements.
+
+Only submit filtering metadata, never audio, video, or subtitle files.
+
+## Current limitations
+
+- Filtered playback currently integrates with Jellyfin Web, not native clients.
+- The current beta streams filtered media as HLS using H.264 video and AAC stereo audio at up to 1080p, without subtitles.
+- Scene skips shorten the playback timeline and may affect resume positions when switching filtering preferences.
+- Automatic profanity detection relies on subtitle accuracy. Generated records should be reviewed before being treated as complete.
+- Filtering coverage depends on the availability and accuracy of records for the specific media edition and audio track.
+- CleanFin is not currently an administrator-enforced parental control system.
+
+Future development will prioritize reliable real-time audio muting, reduced transcoding overhead, improved record management, and broader client compatibility.
+
+## Support and development
+
+Report bugs or suggest improvements through [GitHub Issues](https://github.com/poolroxjosh/CleanFin/issues). When reporting playback problems, include your Jellyfin and CleanFin versions, client, media format, and relevant logs with private information removed.
+
+- [Releases](https://github.com/poolroxjosh/CleanFin/releases)
+- [Stable branch](https://github.com/poolroxjosh/CleanFin/tree/main)
+- [Beta branch](https://github.com/poolroxjosh/CleanFin/tree/beta)
+- [Metadata provider specification](database/README.md)
+
+### Release packaging
+
+Installable builds require a higher four-part numeric version in the project and at the start of the release workflow name. The release workflow checks both before building. Jellyfin uses the numeric version for updates, while GitHub uses the beta suffix to identify prereleases.
