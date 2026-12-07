@@ -13,7 +13,7 @@ CleanFin is a Jellyfin plugin that allows users to filter unwanted language and 
 Filtering is driven by timestamp metadata from the community-maintained [CleanFin Database](https://github.com/poolroxjosh/Cleanfin-Database). Administrators can also generate, review, and edit filtering records for their own media libraries.
 
 > [!NOTE]
-> CleanFin is currently in beta. Filtering may be unstable during playback and inconsistent across differing client devices. Parental controls and scene skipping are not yet available (only filters audio).
+> CleanFin is currently in beta. Filtering may be unstable during playback and inconsistent across differing client devices. Parental controls and scene skipping are not yet available (only audio filtering is currently supported).
 
 ## Installation
 
@@ -30,6 +30,7 @@ Repository name: `CleanFin Stable`
 ```text
 https://raw.githubusercontent.com/poolroxjosh/CleanFin/main/manifest.json
 ```
+
 
 **Beta (development releases)**
 
